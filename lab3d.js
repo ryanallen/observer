@@ -318,10 +318,10 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust;
+      uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
       float farAway;   // 1 where the live view sees nothing of the room
@@ -363,7 +363,7 @@ export function createLab(canvas, opts = {}) {
         // its edge softened over a pixel round, as the live frame's is, each edge pixel taking the place in the paintings
         // of the box pixels beside it
         float bm = 0.0, lm = 0.0; vec4 bu = vec4(0.0);
-        if (lbA + lbB > 0.0 || trust > 0.0) { vec2 bp = 1.0 / resolution;
+        if (boxOn > 0.0) { vec2 bp = 1.0 / resolution;
           for (int j = 0; j < 9; j++) { vec2 o = vec2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1)) * bp; vec4 t = texture2D(tBox, vUv + o); float m = step(.5, t.r); bm += m; bu += m * texture2D(tBoxUv, vUv + o); lm += step(.5, t.g) * (1.0 - m); }
           lm /= 9.0;
           bu /= max(bm, 1.0); bm /= 9.0; }
@@ -375,10 +375,10 @@ export function createLab(canvas, opts = {}) {
         // one, open in the open and firing ones), so it opens as a solid thing and lands exactly on the painted box
         float bw = wA * lbA + wB * lbB;
         if (bm > 0.0 && bw > 0.0) { vec4 u = bu;
-          vec3 bc = ((lbA > 0.0 ? soft(pAb, u.xy) * wA : vec3(0.0)) + (lbB > 0.0 ? soft(pBb, u.zw) * wB : vec3(0.0))) / bw;
+          vec3 bc = ((lbA > 0.0 ? texture2D(pAb, u.xy).rgb * wA : vec3(0.0)) + (lbB > 0.0 ? texture2D(pBb, u.zw).rgb * wB : vec3(0.0))) / bw;   // the box always sharp (the owner)
           col = mix(col, bc, min(1.0, bw) * bm); }
         // on the move in the box is its own live model where it no longer wears the painting's pixels
-        col = mix(col, base, bm * trust * (1.0 - min(1.0, bw)));
+        col = mix(col, base, bm * (1.0 - min(1.0, bw)));
         // the live stone, hanging over the paintings: the live frame shows through where it is
         col = mix(col, base, lm);
         gl_FragColor = vec4(col, 1.0);
@@ -776,7 +776,7 @@ export function createLab(canvas, opts = {}) {
       const la = want[0] && keys[want[0][0]].liveBox ? 1 : 0, lb = want[1] && keys[want[1][0]].liveBox ? 1 : 0;
       // close in, the box is its own model, not the painting's pixels stretched over it
       const own = 1 - THREE.MathUtils.smoothstep(st.dive, .3, .5);
-      proj.uniforms.lbA.value = la * own; proj.uniforms.lbB.value = lb * own;
+      proj.uniforms.lbA.value = la * own; proj.uniforms.lbB.value = lb * own; proj.uniforms.boxOn.value = la || lb ? 1 : 0;
       if (la) { proj.uniforms.pAb.value = keys[want[0][0]].texBox; boxUvMat.uniforms.selA.value = SEL[want[0][0]]; }
       if (lb) { proj.uniforms.pBb.value = keys[want[1][0]].texBox; boxUvMat.uniforms.selB.value = SEL[want[1][0]]; }
       if ((la || lb) && box && !capture.depth) { drawBoxMask(); proj.uniforms.tBox.value = boxRT.texture; proj.uniforms.tBoxUv.value = boxUvRT.texture; }
@@ -796,7 +796,11 @@ export function createLab(canvas, opts = {}) {
       if (!tripWarm && proj.enabled && trip.uniforms.church.value) { tripWarm = true; trip.enabled = true; }
       if (trip.enabled) tripUniforms(dt);
       // the distance in focus, eased across edges, from the last frame's depth (resting on the paintings)
-      if (proj.enabled) { if (trackN++ < 3) focusT.snap(); focusT.update(depthCopyRT.texture, proj.uniforms.focusUv.value, camera, dt, 5); proj.uniforms.fzTex.value = focusT.texture.value; proj.uniforms.useT.value = 1; }
+      if (proj.enabled) { if (trackN++ < 3) focusT.snap();
+        // once the box opens the focus holds on the box itself, exactly at its distance (the owner: the box clear and sharp)
+        let fixD = -1; if (st.open > 0 && box) { const f = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld); f.y = 0; f.normalize();
+          fixD = box.getWorldPosition(new THREE.Vector3()).sub(camera.position).dot(f); }
+        focusT.update(depthCopyRT.texture, proj.uniforms.focusUv.value, camera, dt, 5, fixD); proj.uniforms.fzTex.value = focusT.texture.value; proj.uniforms.useT.value = 1; }
       else { proj.uniforms.useT.value = 0; trackN = 0; }
       composer.render(dt);
       // the dust over it, lit by the moon, the lamp and the stone, gone as the view goes into the stone
