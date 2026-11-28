@@ -367,7 +367,7 @@ export function createLab(canvas, opts = {}) {
           for (int j = 0; j < 9; j++) { vec2 o = vec2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1)) * bp; vec4 t = texture2D(tBox, vUv + o); float m = step(.5, t.r); bm += m; bu += m * texture2D(tBoxUv, vUv + o); lm += step(.5, t.g) * (1.0 - m); }
           lm /= 9.0;
           bu /= max(bm, 1.0); bm /= 9.0; }
-        float ka = a.a * wA, kb = b.a * wB, k = max(ka, kb);   // (under the box the plate lands too: the box is a few cm off the table, inside the depth test)
+        float ka = a.a * wA, kb = b.a * wB, k = min(1.0, ka + kb);   // the two paintings crossfading add up to the whole (max let the live room through mid-fade)   // (under the box the plate lands too: the box is a few cm off the table, inside the depth test)
         vec3 paint = (a.rgb * ka + b.rgb * kb) / max(ka + kb, 1e-4);
         // this runs after the frame's tone mapping, so the paintings keep their own colours exactly
         vec3 col = mix(base, paint, k);
