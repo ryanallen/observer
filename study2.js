@@ -10,12 +10,51 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const BASE = 'models/web/study2/';
+// what the pointer can wake in the study: each does its little thing and settles back exactly as painted. a: 0 to 1
+// through the animation; each returns a turn (axis, angle) and a lift (m), in the piece's own place
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+const bump = (a, t0, t1) => Math.sin(Math.PI * ease((a - t0) / (t1 - t0)));     // 0 up to 1 and back to 0 between t0 and t1
+const E = new THREE.Euler(), Q = new THREE.Quaternion();
+const turn = (n, x, y, z) => { if (n) n.o.quaternion.copy(n.q).multiply(Q.setFromEuler(E.set(x, y, z))); };
+const PIECES = [
+  // the cat: wakes, lifts its head high and looks round, its ears twitch, a big slow swish of the tail, a long stretch
+  // with its front paws out and a yawn, then curls back down as it was. While it plays it is the 3D cat in black fur
+  { name: 'cat', dur: 3.4, anim: (a, J, P) => {
+    if (P.fur) P.fur(Math.min(1, a / .06, (1 - a) / .06));
+    const head = J('cat_head'), lift = bump(a, .02, .9), stretch = bump(a, .42, .82);
+    turn(head, 0, .9 * Math.sin(a * 2.4 * Math.PI) * bump(a, .08, .45), 1.0 * lift + .5 * stretch);
+    if (head) head.o.position.copy(head.p).add(new THREE.Vector3(.05 * lift + .07 * stretch, .1 * lift, 0));
+    turn(J('cat_ear_l'), .7 * bump(a, .1, .17) + .7 * bump(a, .26, .33), 0, 0);
+    turn(J('cat_ear_r'), -.7 * bump(a, .14, .21) - .7 * bump(a, .3, .37), 0, 0);
+    const m = J('cat_muzzle'); if (m) m.o.scale.copy(m.s).multiply(new THREE.Vector3(1, 1 + 1.4 * bump(a, .5, .74), 1));
+    const b = J('cat_body'); if (b) { b.o.scale.copy(b.s).multiply(new THREE.Vector3(1 + .75 * stretch, 1 + .25 * lift - .2 * stretch, 1)); b.o.position.copy(b.p).add(new THREE.Vector3(0, .04 * lift, 0)); }
+    for (const pw of ['cat_paw_l', 'cat_paw_r']) { const n = J(pw); if (n) n.o.position.copy(n.p).add(new THREE.Vector3(.16 * stretch, 0, 0)); }
+    turn(J('cat_tail'), 0, 1.6 * Math.sin(a * 2.5 * Math.PI) * bump(a, .02, .98), .9 * bump(a, .05, .9));
+  } },
+  // the tall clock: its hands spin round, a soft chime, its little door swings open on the pendulum swinging, then
+  // closes, and the hands come back to their hour
+  { name: 'clock', dur: 3.4, chimes: [.3, .5], anim: (a, J, P) => {
+    for (const [h, f] of [['clock_hand_0', 1], ['clock_hand_1', 3]]) turn(J(h), -Math.PI * 2 * f * ease(a / .3), 0, 0);
+    const open = bump(a, .28, .94);
+    if (P.door) P.door.rotation.y = -1.9 * open;
+    if (P.open) P.open(open);
+    const pd = J('clock_pendulum'); if (pd) turn(pd, .28 * Math.sin(a * 12 * Math.PI) * Math.min(1, open * 2), 0, 0);
+    P.own(a > 0 && a < 1);
+  } },
+  // the loose page lifts high on a draught, turns over in the air and floats back down, rocking, to lie as it was
+  { name: 'desk_page', dur: 3.0, anim: (a, J) => {
+    const n = J('desk_page'); if (!n) return;
+    const up = Math.sin(Math.PI * Math.min(1, a / .9)) ** 1.3, side = Math.sin(Math.PI * a) * (1 - .4 * a);
+    n.o.position.copy(n.p).add(new THREE.Vector3(-.1 * up, .75 * up, .28 * side + .06 * Math.sin(a * 5 * Math.PI) * up));
+    turn(n, .5 * Math.sin(a * 5 * Math.PI) * up, .8 * up, .9 * up + .3 * Math.sin(a * 6 * Math.PI) * up);
+  } },
+];
 const GLASS_R = .0126;          // the eyepiece's glass, its radius in metres (measured on the close render)
 const SHIFT_ROOM = .045;        // the pointer's shift, as a share of the view kept free round it (about 2% of the frame)
 // the church as the page holds it (lab3d.js churchFrame): covering the screen a little larger than it, held at the top
 const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02;
 
-export function createStudy(canvas) {
+export function createStudy(canvas, { onEvent } = {}) {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
@@ -23,21 +62,40 @@ export function createStudy(canvas) {
   const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);   // clear alpha 0: nothing there counts as the room, not the glasses
   const camera = new THREE.PerspectiveCamera(21.2, 16 / 9, .01, 60); camera.matrixAutoUpdate = false;
   // out: the move out of the eyepiece to the diorama, 0 to 1
-  const st = { out: 0 };
+  // cue: the field glasses calling (they throb on each heartbeat); pulse: the heartbeat, set by the page; warp: the
+  // eyepiece's glass bending out past the screen's edges, 0 to 1
+  const st = { out: 0, cue: 0, pulse: 0, warp: 0 };
 
   // the painting, laid on the room from its camera; where that camera did not see a surface, the clay, dim
   const wideVP = new THREE.Matrix4(), wideDepthRT = new THREE.WebGLRenderTarget(2048, 1152);
   wideDepthRT.depthTexture = new THREE.DepthTexture(2048, 1152); wideDepthRT.depthTexture.type = THREE.UnsignedIntType;
-  const paintU = { paint: { value: null }, wideDepth: { value: wideDepthRT.depthTexture }, wideVP: { value: wideVP } };
+  // and, once it is painted, the far painting (far_camera, the end of the move out: the whole room with the house round
+  // it), laid where the wide one does not reach, its edge feathered into it
+  const farVP = new THREE.Matrix4(), farDepthRT = new THREE.WebGLRenderTarget(2048, 1152);
+  farDepthRT.depthTexture = new THREE.DepthTexture(2048, 1152); farDepthRT.depthTexture.type = THREE.UnsignedIntType;
+  const paintU = { cutOn: { value: 0 }, cutInv: { value: new THREE.Matrix4() }, paint: { value: null }, wideDepth: { value: wideDepthRT.depthTexture }, wideVP: { value: wideVP }, widePos: { value: new THREE.Vector3() }, magK: { value: 1 },
+    farPaint: { value: null }, farDepth: { value: farDepthRT.depthTexture }, farVP: { value: farVP }, hasFar: { value: 0 } };
   const roomMat = new THREE.ShaderMaterial({ uniforms: paintU,
-    vertexShader: `varying vec3 vW, vN; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D paint, wideDepth; uniform mat4 wideVP; varying vec3 vW, vN;
+    vertexShader: `attribute vec3 rest; varying vec3 vW, vN, vR; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vR = rest; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform sampler2D paint, wideDepth, farPaint, farDepth; uniform mat4 wideVP, farVP, cutInv; uniform float cutOn; uniform vec3 widePos; uniform float magK, hasFar; varying vec3 vW, vN, vR;
       void main() {
-        vec4 c = wideVP * vec4(vW, 1.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5; float z = n.z * .5 + .5;
+        // the clock's case front, inside the door's frame, while the door stands open
+        if (cutOn > .5) { vec3 l = (cutInv * vec4(vW, 1.0)).xyz; if (l.x > .1 && l.x < .1205 && l.y > .65 && l.y < 1.47 && abs(l.z) < .12) discard; }
+        vec4 c = wideVP * vec4(vR, 1.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5; float z = n.z * .5 + .5;
+        // how many screen pixels each of the painting's pixels covers here (alpha, eighths), so the lens keeps it soft
+        float mag = distance(vR, widePos) / max(distance(vW, cameraPosition), 1e-4) * magK;
         float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0) * step(0.0, c.w);
         float seen = inside * step(z, texture2D(wideDepth, uv).r + .0004);
         vec3 clay = vec3(.07, .055, .045) * (.35 + .65 * max(dot(normalize(vN), normalize(vec3(-.5, .8, .3))), 0.0));
-        gl_FragColor = vec4(mix(clay, texture2D(paint, uv).rgb, seen), 0.0);   // alpha 0: the room
+        if (inside > .5) { clay = vec3(0.0); for (int i = 0; i < 8; i++) { float an = float(i) * .785398; clay += texture2D(paint, clamp(uv + vec2(cos(an), sin(an) * 1.78) * .012, .001, .999)).rgb; } clay *= .1; }
+        vec3 col = clay;
+        if (hasFar > .5) {
+          vec4 cf = farVP * vec4(vR, 1.0); vec3 nf = cf.xyz / cf.w; vec2 uf = nf.xy * .5 + .5;
+          float inF = step(0.0, uf.x) * step(uf.x, 1.0) * step(0.0, uf.y) * step(uf.y, 1.0) * step(0.0, cf.w);
+          col = mix(clay, texture2D(farPaint, uf).rgb, inF * step(nf.z * .5 + .5, texture2D(farDepth, uf).r + .0004));
+        }
+        vec2 ed = min(uv, 1.0 - uv); float feather = hasFar > .5 ? smoothstep(0.0, .03, min(ed.x, ed.y)) : 1.0;
+        gl_FragColor = vec4(mix(col, texture2D(paint, uv).rgb, seen * feather), min(.95, mag / 8.0));   // alpha under 1: the room
       }` });
   // the field glasses up close are their own: dark lacquered brass and leather, catching the window's light along their
   // edges; out in the room they wear the painting like everything else
@@ -60,7 +118,9 @@ export function createStudy(canvas) {
   const tex = u => new THREE.TextureLoader().loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
   // the field glasses' own model (17's, textured: brass, leather, the eyecups, the glass), placed in the room already
   const glassesLoad = loader.loadAsync('models/web/study_glasses.glb').catch(() => null);
-  const ready = Promise.all([loader.loadAsync(BASE + 'study.glb'), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint.webp'), glassesLoad]).then(([g, wj, cj, paint, gg]) => {
+  const hoverLoad = loader.loadAsync('models/web/study_hover.glb').catch(() => null);
+  const farLoad = Promise.all([json(BASE + 'far_camera.json'), tex(BASE + 'far_paint.webp')]).catch(() => null);
+  const ready = Promise.all([loader.loadAsync(BASE + 'study.glb'), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint_2x.webp'), glassesLoad, farLoad, hoverLoad]).then(([g, wj, cj, paint, gg, far, hv]) => {
     paintU.paint.value = paint;
     const room = g.scene; room.updateMatrixWorld(true);
     const fg = room.getObjectByName('field_glasses'), ec = room.getObjectByName('eyepiece_center');
@@ -68,20 +128,37 @@ export function createStudy(canvas) {
     // the room, all of it that never moves, merged into one draw; the glasses kept apart under their own material
     const inGlasses = o => { for (let p = o; p; p = p.parent) if (p === fg) return true; return false; };
     const list = [], drop = [];
+    const pieceRoots = PIECES.map(p => room.getObjectByName(p.name)).filter(Boolean);
+    const inPiece = o => { for (let x = o; x; x = x.parent) if (pieceRoots.includes(x)) return true; return false; };
     room.traverse(o => {
       if (!o.isMesh) return;
       if (fg && inGlasses(o)) { o.material = glassesMat; glassesNodes.push(o); return; }
+      if (inPiece(o)) {
+        const r = new Float32Array(o.geometry.attributes.position.count * 3), v = new THREE.Vector3(), a = o.geometry.attributes.position;
+        for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); r[i * 3] = v.x; r[i * 3 + 1] = v.y; r[i * 3 + 2] = v.z; }
+        o.geometry.setAttribute('rest', new THREE.BufferAttribute(r, 3)); o.material = roomMat; return;
+      }
       const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       const out = new THREE.BufferGeometry();
       for (const n of ['position', 'normal']) { const a = geo.attributes[n]; if (!a) continue; const f = new Float32Array(a.count * 3);
         for (let i = 0; i < a.count; i++) for (let c = 0; c < 3; c++) f[i * 3 + c] = a.getComponent(i, c); out.setAttribute(n, new THREE.BufferAttribute(f, 3)); }
       geo.dispose(); if (!out.attributes.normal) out.computeVertexNormals();
-      list.push(out.applyMatrix4(o.matrixWorld)); drop.push(o);
+      out.applyMatrix4(o.matrixWorld); out.setAttribute('rest', out.attributes.position.clone());
+      list.push(out); drop.push(o);
     });
     for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
     const merged = mergeGeometries(list, false); list.forEach(x => x.dispose());
     const roomMesh = new THREE.Mesh(merged, roomMat); roomMesh.matrixAutoUpdate = false;
     scene.add(roomMesh);
+    // the pieces that move, still in their places in the room
+    for (const p of PIECES) { const o = room.getObjectByName(p.name); if (!o) continue;
+      const parent = o.parent; o.updateMatrixWorld(true); const m = o.matrixWorld.clone(); scene.add(o); o.matrixAutoUpdate = true;
+      m.decompose(o.position, o.quaternion, o.scale); p.node = o; p.rest = new Map();
+      o.traverse(x => { if (x.name) p.rest.set(x.name, { o: x, q: x.quaternion.clone(), p: x.position.clone(), s: x.scale.clone() }); });
+      p.J = name => p.rest.get(name); p.P = { own: () => {} };
+      if (p.name === 'clock') clockExtras(p, o);
+      if (p.name === 'cat' && hv) catFur(p, o, hv.scene);
+      const bb = new THREE.Box3().setFromObject(o); p.centre = bb.getCenter(new THREE.Vector3()); p.radius = Math.max(.05, bb.getSize(new THREE.Vector3()).length() / 2); }
     if (gg) {
       // the textured glasses in place of the clay ones; up close they are themselves, lit by the window and the room;
       // out in the room they wear the painting like everything else
@@ -106,15 +183,25 @@ export function createStudy(canvas) {
     // the two cameras: the same turn, the close one at the eyepiece and the wide one out at the diorama
     const cam = j => ({ pos: new THREE.Vector3().fromArray(j.position), q: new THREE.Quaternion().fromArray(j.quaternion), P: new THREE.Matrix4().fromArray(j.projectionMatrix), j });
     cams = { wide: cam(wj), close: cam(cj) };
-    const wv = new THREE.Matrix4().compose(cams.wide.pos, cams.wide.q, new THREE.Vector3(1, 1, 1)).invert();
-    wideVP.multiplyMatrices(cams.wide.P, wv);
+    // the one painting is laid from its own camera: the far one (the end of the move out: the whole room with the house
+    // round it) once it is painted, until then the wide one
+    let src = cams.wide;
+    if (far) { const [fj, fp] = far, P = fj.projectionMatrix ? new THREE.Matrix4().fromArray(fj.projectionMatrix) : cams.wide.P.clone();
+      if (!fj.projectionMatrix) { const e = P.elements, n = fj.near, f = fj.far; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n); }
+      src = { pos: new THREE.Vector3().fromArray(fj.position), q: new THREE.Quaternion().fromArray(fj.quaternion), P, j: fj };
+      paintU.paint.value.dispose(); paintU.paint.value = fp; }
+    cams.end = src;
+    const wv = new THREE.Matrix4().compose(src.pos, src.q, new THREE.Vector3(1, 1, 1)).invert();
+    wideVP.multiplyMatrices(src.P, wv); paintU.widePos.value.copy(src.pos);
     // what the painting's camera saw, as depth, once
-    const dc = new THREE.PerspectiveCamera(); dc.matrixAutoUpdate = false; dc.matrixWorld.compose(cams.wide.pos, cams.wide.q, new THREE.Vector3(1, 1, 1)); dc.matrixWorldInverse.copy(wv);
-    dc.projectionMatrix.copy(cams.wide.P); dc.projectionMatrixInverse.copy(cams.wide.P).invert();
+    const dc = new THREE.PerspectiveCamera(); dc.matrixAutoUpdate = false; dc.matrixWorld.compose(src.pos, src.q, new THREE.Vector3(1, 1, 1)); dc.matrixWorldInverse.copy(wv);
+    dc.projectionMatrix.copy(src.P); dc.projectionMatrixInverse.copy(src.P).invert();
     renderer.setRenderTarget(wideDepthRT); renderer.render(scene, dc); renderer.setRenderTarget(null);
-    // where the move starts: close enough that the eyepiece's glass covers the whole screen
+    // the move: from the eyepiece out along the line through the wide camera, to the painting's own camera
     eyeL.copy(eye);
     path.R = cams.wide.pos.distanceTo(eye) / cams.close.pos.distanceTo(eye);
+    const END = END_ASKED || src.pos.distanceTo(eye) / cams.wide.pos.distanceTo(eye);
+    path.kEnd = 1 + Math.log(END) / Math.log(path.R);
     resize();
   });
 
@@ -135,11 +222,11 @@ export function createStudy(canvas) {
   const rt = new THREE.WebGLRenderTarget(1, 1); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
   const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, church: { value: null }, res: { value: new THREE.Vector2(1, 1) },
     near: { value: .01 }, far: { value: 60 }, focusZ: { value: 1 }, atRoom: { value: 0 }, macro: { value: 0 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 0 }, blurPx: { value: 10 },
-    eyePx: { value: new THREE.Vector3(0, 0, 1) }, csize: { value: new THREE.Vector2(1, 1) }, csc: { value: 1 }, cmid: { value: new THREE.Vector2() }, cshift: { value: new THREE.Vector2() }, churchA: { value: 1 } };
+    eyePx: { value: new THREE.Vector3(0, 0, 1) }, csize: { value: new THREE.Vector2(1, 1) }, csc: { value: 1 }, cmid: { value: new THREE.Vector2() }, cshift: { value: new THREE.Vector2() }, churchA: { value: 1 }, throb: { value: 0 }, warp: { value: 0 } };
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tColor, tDepth, church; uniform vec2 res, focusUv, csize, cmid, cshift; uniform vec3 eyePx; uniform float near, far, focusZ, atRoom, macro, band, blurPx, csc, churchA; varying vec2 vUv;
+      uniform sampler2D tColor, tDepth, church; uniform vec2 res, focusUv, csize, cmid, cshift; uniform vec3 eyePx; uniform float throb, warp, near, far, focusZ, atRoom, macro, band, blurPx, csc, churchA; varying vec2 vUv;
       float viewZ(vec2 p) { return -perspectiveDepthToViewZ(texture2D(tDepth, p).x, near, far); }
       void main() {
         float z = viewZ(vUv), fz = mix(focusZ, viewZ(focusUv), atRoom);
@@ -147,7 +234,9 @@ export function createStudy(canvas) {
         // and on the diorama by the miniature's band across the screen
         float blur = max(smoothstep(.02, .5, abs(z - fz) / fz), smoothstep(.07, .34, abs(vUv.y - focusUv.y)) * band);
         // close to the glasses, everything but the glasses is deep in the blur (the painting is far too magnified there)
-        blur = max(blur, macro * (1.0 - texture2D(tColor, vUv).a));
+        float ga = texture2D(tColor, vUv).a, glasses = step(.97, ga), mag = ga * 8.0;
+        blur = max(blur, macro * (1.0 - glasses));
+        blur = max(blur, smoothstep(1.7, 3.2, mag) * (1.0 - glasses) * .85);
         vec2 px = 1.0 / res * blur * blurPx;
         float turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
         vec3 soft = vec3(0.0);
@@ -155,24 +244,31 @@ export function createStudy(canvas) {
         vec3 col = mix(texture2D(tColor, vUv).rgb, soft / 32.0, min(1.0, blur * 1.5));
         // the eyepiece's glass: the church in it, as the page held it, growing smaller with the glass
         vec2 p = vec2(vUv.x * res.x, (1.0 - vUv.y) * res.y);
-        float d = length(p - eyePx.xy), inG = 1.0 - smoothstep(eyePx.z - 1.5, eyePx.z + .5, d);
+        float R = eyePx.z * (1.0 + 4.0 * warp * warp);
+        float d = length(p - eyePx.xy), inG = 1.0 - smoothstep(R - 1.5, R + .5, d);
         if (inG > 0.0 && churchA > 0.0) {
-          vec2 ip = (p - eyePx.xy - cshift) / csc + cmid;
+          float rr = min(1.0, d / max(R, 1.0)), bulge = .45 * sin(3.14159 * warp);
+          vec2 pw = eyePx.xy + (p - eyePx.xy) * (1.0 - bulge * (1.0 - rr * rr));
+          vec2 ip = (pw - eyePx.xy - cshift) / csc + cmid;
           vec2 cu = vec2(ip.x / csize.x, 1.0 - ip.y / csize.y);
           vec3 ch = texture2D(church, clamp(cu, .001, .999)).rgb;
           // past the painting's edge the glass is dark, the church's sky going down into it
           vec2 out2 = max(-cu, cu - 1.0) * csize / max(csize.x, csize.y);
           ch *= 1.0 - smoothstep(-.03, .02, max(out2.x, out2.y));
-          float rr = d / max(eyePx.z, 1.0);
-          ch *= 1.0 - .35 * smoothstep(.75, 1.0, rr);                       // the glass darkening to its rim
+          ch *= 1.0 - .35 * smoothstep(.75, 1.0, rr) * (1.0 - warp);                       // the glass darkening to its rim
           ch += vec3(.9, .85, .8) * .05 * smoothstep(.5, .0, length((p - eyePx.xy) / eyePx.z - vec2(-.35, -.4)));   // a soft reflection
           col = mix(col, ch, inG * churchA);
         }
+        // the field glasses calling: a warm throb of light round them on each heartbeat
+        if (throb > 0.0) { float gr = min(max(eyePx.z * 6.0, 34.0), 160.0) * (1.0 + .25 * throb); col += vec3(1.0, .62, .32) * throb * .9 * exp(-d * d / (gr * gr)); }
         gl_FragColor = vec4(col, 1.0);
       }` }));
   const post = new THREE.Scene(); post.add(lens); const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  const path = { R: 146, k0: 0 };
+  // the move ends past the painting's own camera, the same straight line on out, until the whole room is a miniature in
+  // the frame, its cut walls and floor and the house round it: END times the painting's distance
+  const END_ASKED = +new URLSearchParams(location.search).get('end') || 0;
+  const path = { R: 146, k0: 0, kEnd: 1 };
   // the view's window into the painting's lens: the screen's shape inside 16:9, with room kept round it for the shift
   const windowFor = () => {
     const aS = W / H, aP = 16 / 9; let hx, hy;
@@ -223,14 +319,14 @@ export function createStudy(canvas) {
     time += dt;
     const idleX = Math.sin(time * .17) * .55, idleY = Math.sin(time * .11 + 1.3) * .35, ease = 1 - Math.exp(-dt * 4);
     view.x += ((pointerActive ? look.x : idleX) - view.x) * ease; view.y += ((pointerActive ? look.y : idleY) - view.y) * ease;
-    const k = path.k0 + (1 - path.k0) * st.out, pos = posAt(k);
+    const k = path.k0 + (path.kEnd - path.k0) * st.out, pos = posAt(k);
     // the lens: the painting's own, its near and far set for where the camera is; the window slides from the eyepiece
     // (mid-screen at the start) to the painting's composition, with the pointer's shift inside it
     const d = pos.distanceTo(eye), n = Math.max(.004, d * .3), f = d + 40;
     const P = cams.close.P.clone(), e = P.elements; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
     camera.matrixWorld.compose(pos, cams.close.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     const eyeN = eye.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(P);
-    const win = windowFor(), wj = cams.wide.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
+    const win = windowFor(), wj = cams.end.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
     const cEnd = new THREE.Vector2(Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1)), Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2)));
     const s = THREE.MathUtils.smoothstep(st.out, .3, 1);
@@ -248,15 +344,18 @@ export function createStudy(canvas) {
     lensU.eyePx.value.set(ex * pr, ey * pr, rPx * pr);
     if (church) {
       if (path.r0 == null || st.out === 0) path.r0 = rPx;
-      const g = rPx / path.r0;
+      // as the glass bends out, what is in it comes to the page's own framing of it, centred, the rim going past the screen
+      const we = st.warp * st.warp * (3 - 2 * st.warp), rF = rPx + (path.r0 - rPx) * we, g = rF / path.r0;
+      lensU.eyePx.value.set((ex + (W / 2 - ex) * we) * pr, (ey + (H / 2 - ey) * we) * pr, rPx * pr);
       // the church keeps covering the glass as it shrinks: in the first moments of the move it eases from the page's
       // own framing (so the hand-over is exact) to filling the circle
-      const cover = 2 * rPx / Math.min(lensU.csize.value.x, lensU.csize.value.y), sc = path.csc * g;
-      const tc = THREE.MathUtils.smoothstep(st.out, 0, .08);
+      const cover = 2 * rF / Math.min(lensU.csize.value.x, lensU.csize.value.y), sc = path.csc * g;
+      const tc = THREE.MathUtils.smoothstep(st.out, 0, .08) * (1 - we);
       lensU.csc.value = sc * Math.pow(Math.max(1, cover / sc), tc) * pr;
       lensU.cmid.value.y = path.cmid0 + (lensU.csize.value.y / 2 - path.cmid0) * tc; lensU.cshift.value.set(churchShift0.x * g * pr, churchShift0.y * g * pr);
       // a few pixels across, the glass is the painting's own again
       lensU.churchA.value = THREE.MathUtils.smoothstep(rPx, 3, 12);
+      lensU.warp.value = st.warp;
     }
     // the focus: on the eyepiece while the view comes out of it; on the diorama, where the pointer rests (or the
     // painting's own subject when it is left alone), with the miniature's band
@@ -265,6 +364,10 @@ export function createStudy(canvas) {
     focusAt.x += (fx - focusAt.x) * (1 - Math.exp(-dt * 8)); focusAt.y += (fy - focusAt.y) * (1 - Math.exp(-dt * 8));
     lensU.focusUv.value.set(ex / W + (focusAt.x - ex / W) * atRoom, (1 - ey / H) + (focusAt.y - (1 - ey / H)) * atRoom);
     lensU.band.value = atRoom; lensU.near.value = n; lensU.far.value = f;
+    st.pulse *= Math.exp(-dt * 2.2); lensU.throb.value = st.cue * st.pulse;
+    eyeAt.x = ex; eyeAt.y = ey;
+    paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
+    animate(dt);
     lensU.atRoom.value = atRoom; lensU.focusZ.value = zc; lensU.macro.value = 1 - THREE.MathUtils.smoothstep(d, .25, 1.6);
     // up close the blur is a macro lens's: far wider, so the painting behind the glasses is only colour and light
     lensU.blurPx.value = 14 * Math.min(W, H) / 800 * pr * (1 + 4 * (1 - THREE.MathUtils.smoothstep(d, .08, 1.2)));
@@ -273,13 +376,86 @@ export function createStudy(canvas) {
   };
 
   const setPointer = (x, y) => { pointerActive = true; look.x = x; look.y = y; };
+  // the point of the move where the glass's circle is a given share of the screen's height across (for the way back in:
+  // it stops with the rim in view, and the glass bends out from there)
+  const outAtRim = share => {
+    const win = windowFor(), tanH = Math.tan(cams.close.j.fov * Math.PI / 360) * win.hy, fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cams.close.q);
+    const rimAt = o => { const k = path.k0 + (path.kEnd - path.k0) * o, z = eye.clone().sub(posAt(k)).dot(fwd); return GLASS_R / (z * tanH) * H / 2 * 2 / H; };
+    let a = 0, b = 1; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (rimAt(m) > share) a = m; else b = m; } return (a + b) / 2;
+  };
+  // where the eyepiece is on screen this frame (CSS pixels)
+  const eyeAt = { x: 0, y: 0 };
+  // the cat in fur: 17's model of the same cat (its meshes match the clay's, node for node), black fur lit by the room;
+  // its fur fades in over the painted cat as it wakes and out again as it curls back
+  function catFur(p, cat, hs) {
+    let fur = null; hs.traverse(x => { if (x.isMesh && x.material && /fur/.test(x.material.name)) fur = x.material; });
+    if (!fur) return;
+    fur.color.setRGB(.13, .11, .1); fur.roughness = .6; fur.envMapIntensity = 1.4; fur.metalness = 0; if ('sheen' in fur) { fur.sheen = .6; fur.sheenColor.setRGB(.5, .4, .32); fur.sheenRoughness = .5; }
+    const furU = { furK: { value: 0 } };
+    fur.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, { paint: paintU.paint, wideVP: paintU.wideVP, furK: furU.furK });
+      sh.vertexShader = 'attribute vec3 rest; varying vec3 vRp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vRp = rest;');
+      sh.fragmentShader = 'uniform sampler2D paint; uniform mat4 wideVP; uniform float furK; varying vec3 vRp;\n' + sh.fragmentShader.replace('#include <colorspace_fragment>', `
+        { vec4 c = wideVP * vec4(vRp, 1.0); vec3 pc = texture2D(paint, c.xy / c.w * .5 + .5).rgb; gl_FragColor.rgb = mix(pow(pc, vec3(2.2)), gl_FragColor.rgb, furK); gl_FragColor.a = 0.0; }
+        #include <colorspace_fragment>`);
+    };
+    fur.needsUpdate = true;
+    const meshes = []; cat.traverse(x => { if (x.isMesh) meshes.push(x); });
+    p.P.fur = k => { furU.furK.value = k; for (const x of meshes) x.material = k > 0 ? fur : roomMat; };
+    p.P.own = () => {};
+  }
+  // the clock's door, which the painting shows shut: a panel over the case's front wearing the painting's own pixels of
+  // it, hung on its edge; behind it, when it opens, the dark inside of the case and the pendulum, brass. While the clock
+  // plays, its hands and pendulum are their own brass; at rest the painting's again
+  function clockExtras(p, clock) {
+    clock.updateMatrixWorld(true);
+    const hinge = new THREE.Group(); hinge.position.set(.1235, 1.06, .12); clock.add(hinge);
+    const g = new THREE.BoxGeometry(.004, .82, .24); g.translate(0, 0, -.12);
+    const door = new THREE.Mesh(g, roomMat); hinge.add(door); hinge.updateMatrixWorld(true);
+    const a = g.attributes.position, r = new Float32Array(a.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(door.matrixWorld); r.set([v.x, v.y, v.z], i * 3); }
+    g.setAttribute('rest', new THREE.BufferAttribute(r, 3));
+    // the inside of the case: dark wood, seen through the open front
+    const wood = new THREE.MeshStandardMaterial({ color: 0x3a2214, roughness: .7, metalness: 0, side: THREE.BackSide });
+    const ig = new THREE.BoxGeometry(.19, .82, .24); const inside = new THREE.Mesh(ig, wood);
+    inside.position.set(.015, 1.06, 0); inside.visible = false; clock.add(inside);
+    const glow = new THREE.PointLight(0xe8a060, 0, 1.2, 2); glow.position.set(.09, 1.3, .05); clock.add(glow);   // made now, lit only while open
+    const brass = new THREE.MeshStandardMaterial({ color: 0xd9a24a, metalness: .65, roughness: .28, emissive: 0x3a2408 });
+    const own = [];
+    clock.traverse(x => { if (x.isMesh && /clock_(hand|pendulum|weight)/.test(x.name + (x.parent ? ' ' + x.parent.name : ''))) own.push([x, x.material]); });
+    const inv = new THREE.Matrix4();
+    p.P = { door: hinge, inside, own: on => { for (const [x, m] of own) x.material = on ? brass : m; },
+      open: k => { inside.visible = k > .005; glow.intensity = .55 * Math.min(1, k * 3); paintU.cutOn.value = k > .005 ? 1 : 0; paintU.cutInv.value.copy(inv.copy(clock.matrixWorld).invert()); } };
+  }
+  // the pointer resting on a piece wakes it, once the room is at rest; it must leave and come back to wake it again
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
+  const animate = dt => {
+    const px = (look.x + 1) * .5 * W, py = (look.y + 1) * .5 * H;
+    for (const p of PIECES) {
+      if (!p.node) continue;
+      const c = p.centre.clone().project(camera), cx = (c.x * .5 + .5) * W, cy = (-c.y * .5 + .5) * H;
+      const e = p.centre.clone().add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(p.radius)).project(camera);
+      const r = Math.max(16, Math.abs((e.x - c.x) * .5 * W) * .55);   // inside the thing itself, not its neighbours
+      const over = pointerActive && st.out >= 1 && Math.hypot(px - cx, py - cy) < r;
+      if (over && !p.was && p.t < 0) p.t = 0;
+      p.was = over;
+      if (p.t >= 0) {
+        const tPrev = p.t; p.t += dt / p.dur; const a = Math.min(1, p.t);
+        for (const c of p.chimes || []) if (tPrev < c && p.t >= c && onEvent) onEvent('chime');
+        for (const r of p.rest.values()) { r.o.quaternion.copy(r.q); r.o.position.copy(r.p); r.o.scale.copy(r.s); }
+        if (p.t >= 1) { p.t = -1; p.anim(1, p.J, p.P); for (const r of p.rest.values()) { r.o.quaternion.copy(r.q); r.o.position.copy(r.p); r.o.scale.copy(r.s); } p.P.own(false); if (p.P.door) { p.P.door.rotation.y = 0; p.P.open(0); } if (p.P.fur) p.P.fur(0); }
+        else p.anim(a, p.J, p.P);
+      }
+    }
+  };
+  for (const p of PIECES) { p.t = -1; p.was = false; }
   const dispose = () => {
     removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
     if (scene.environment) scene.environment.dispose();
     roomMat.dispose(); glassesMat.dispose(); lens.geometry.dispose(); lens.material.dispose();
     if (paintU.paint.value) paintU.paint.value.dispose(); if (church) church.dispose();
-    wideDepthRT.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    wideDepthRT.dispose(); farDepthRT.dispose(); if (paintU.farPaint.value) paintU.farPaint.value.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, get eye() { return eye; } };
+  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), get eye() { return eye; } };
 }
