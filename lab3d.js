@@ -318,10 +318,10 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof;
+      uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
       float farAway;   // 1 where the live view sees nothing of the room
@@ -336,7 +336,8 @@ export function createLab(canvas, opts = {}) {
         for (int j = 0; j < 5; j++) { vec2 o = j == 0 ? vec2(0.0) : j == 1 ? vec2(tx.x, 0.0) : j == 2 ? vec2(-tx.x, 0.0) : j == 3 ? vec2(0.0, tx.y) : vec2(0.0, -tx.y);
           float stored = texture2D(d, uv + o).r; miss = min(miss, abs(z - (r.x + (1.0 - stored) * (r.y - r.x)))); }
         // where the live view sees nothing of the room (through the windows, past the cut) the painting shows as painted
-        float ok = farAway > .5 ? 1.0 : 1.0 - smoothstep(.015, .04, miss / z);
+        // on the move in the camera runs along the painting's own line of sight, so the painting holds all the way: no depth test
+        float ok = farAway > .5 ? 1.0 : mix(1.0 - smoothstep(.015, .04, miss / z), 1.0, trust);
         vec2 e = min(uv, 1.0 - uv); ok *= smoothstep(0.0, .004, min(e.x, e.y));   // the framing keeps the view clear of this
         // the painting softened like the rest of the frame: sharp where the pointer rests, soft away from it
         vec2 px = vec2(1.0) / resolution * blurAt; vec3 col = vec3(0.0);
@@ -362,7 +363,7 @@ export function createLab(canvas, opts = {}) {
         // its edge softened over a pixel round, as the live frame's is, each edge pixel taking the place in the paintings
         // of the box pixels beside it
         float bm = 0.0, lm = 0.0; vec4 bu = vec4(0.0);
-        if (lbA + lbB > 0.0) { vec2 bp = 1.0 / resolution;
+        if (lbA + lbB > 0.0 || trust > 0.0) { vec2 bp = 1.0 / resolution;
           for (int j = 0; j < 9; j++) { vec2 o = vec2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1)) * bp; vec4 t = texture2D(tBox, vUv + o); float m = step(.5, t.r); bm += m; bu += m * texture2D(tBoxUv, vUv + o); lm += step(.5, t.g) * (1.0 - m); }
           lm /= 9.0;
           bu /= max(bm, 1.0); bm /= 9.0; }
@@ -376,6 +377,8 @@ export function createLab(canvas, opts = {}) {
         if (bm > 0.0 && bw > 0.0) { vec4 u = bu;
           vec3 bc = ((lbA > 0.0 ? soft(pAb, u.xy) * wA : vec3(0.0)) + (lbB > 0.0 ? soft(pBb, u.zw) * wB : vec3(0.0))) / bw;
           col = mix(col, bc, min(1.0, bw) * bm); }
+        // on the move in the box is its own live model where it no longer wears the painting's pixels
+        col = mix(col, base, bm * trust * (1.0 - min(1.0, bw)));
         // the live stone, hanging over the paintings: the live frame shows through where it is
         col = mix(col, base, lm);
         gl_FragColor = vec4(col, 1.0);
@@ -767,10 +770,12 @@ export function createLab(canvas, opts = {}) {
       setSlot('A', want[0] && keys[want[0][0]], want[0] ? want[0][1] : 0); setSlot('B', want[1] && keys[want[1][0]], want[1] ? want[1][1] : 0);
       // close in, the paintings (made for the far view) would show their pixels and the seams of their depth: the room
       // behind the stone becomes the live room, soft out of focus
-      const far = 1 - THREE.MathUtils.smoothstep(st.dive, .02, .22); proj.uniforms.wA.value *= far; proj.uniforms.wB.value *= far;
+      // (the owner: the room must not turn into the plain model or blocks on the way in) the paintings hold all the way to
+      // the stone, laid on with no depth test once the move starts: the camera runs along their own line of sight
+      proj.uniforms.trust.value = THREE.MathUtils.smoothstep(st.dive, .0, .05);
       const la = want[0] && keys[want[0][0]].liveBox ? 1 : 0, lb = want[1] && keys[want[1][0]].liveBox ? 1 : 0;
       // close in, the box is its own model, not the painting's pixels stretched over it
-      const own = 1 - THREE.MathUtils.smoothstep(st.dive, 0, .1);
+      const own = 1 - THREE.MathUtils.smoothstep(st.dive, .3, .5);
       proj.uniforms.lbA.value = la * own; proj.uniforms.lbB.value = lb * own;
       if (la) { proj.uniforms.pAb.value = keys[want[0][0]].texBox; boxUvMat.uniforms.selA.value = SEL[want[0][0]]; }
       if (lb) { proj.uniforms.pBb.value = keys[want[1][0]].texBox; boxUvMat.uniforms.selB.value = SEL[want[1][0]]; }
