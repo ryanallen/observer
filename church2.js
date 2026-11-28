@@ -199,7 +199,7 @@ export function createChurch(canvas, { onEvent } = {}) {
   // the way in: the camera keeps its turn the whole way. It comes straight in from the diorama to 17's gap camera (the gap
   // mid-frame, about 7 m back), then on past the gap, up over the rubble and along the weeds to 17's cellar camera (the open
   // window mid-frame); in through the window it goes on along its line of sight and down into the cellar
-  const route = { curve: null };
+  const route = { curve: null, direct: true };
   const stopCams = {};
   function buildPath() {
     const gap = marks.fence_gap || new THREE.Vector3(7.22, 1.35, -22.5), win = marks.cellar_window_open || new THREE.Vector3(-8, 3.69, -9.8);
@@ -248,7 +248,11 @@ export function createChurch(canvas, { onEvent } = {}) {
     const d0 = route.gap.clone().sub(cams.pos).dot(fwd), dMg = route.gap.clone().sub(M).dot(fwd);
     // .00-.36 down to the mid camera; .36-.6 in to the gap; .6-.84 through the bars; .84-.92 the dash through the weeds
     // (a fast rush, nothing sharp); .92-1 slowing at the cellar window
-    if (t < .36) { const u = ease(t / .36); pos = glide(cams.pos, M, u, d0, dMg); dAim = d0 + (route.dM - d0) * (1 - Math.pow(1 - u, 3)); }
+    // (the owner: the way in just zooms into the cellar window, not through the fence) one straight move from the
+    // diorama to the cellar window's camera, the rate of growth steady, the turn never changing
+    if (route.direct) { const dW = route.win.clone().sub(cams.pos).dot(fwd), u = ease(t);
+      pos = glide(cams.pos, C, u, dW, route.dC); dAim = dW + (route.dC - dW) * u; }
+    else if (t < .36) { const u = ease(t / .36); pos = glide(cams.pos, M, u, d0, dMg); dAim = d0 + (route.dM - d0) * (1 - Math.pow(1 - u, 3)); }
     else if (t < .6) { const u = ease((t - .36) / .24); pos = glide(M, G, u, dMg, route.dG); dAim = route.dM + (route.dG - route.dM) * u; }
     else if (t < .84) { const u = ease((t - .6) / .24); pos = G.clone().lerp(route.P2, u); dAim = Math.max(2.5, route.dG - (route.dG + .6) * u + 3 * u); }
     else { // fast through the first half, slowing to arrive
@@ -412,14 +416,14 @@ export function createChurch(canvas, { onEvent } = {}) {
     focusAt.x += (fx - focusAt.x) * (1 - Math.exp(-dt * 8)); focusAt.y += (fy - focusAt.y) * (1 - Math.exp(-dt * 8));
     lensU.focusUv.value.copy(focusAt); lensU.near.value = n; lensU.far.value = f;
     // the dash: from the bars to the window, the rush blur up and down again; the weeds drawn while down among them
-    const dash = bump(st.in, .83, .985), mv = toScreen(along(Math.min(1, st.in + .02), 0).aim), mv0 = toScreen(a.aim);
+    const dash = route.direct ? 0 : bump(st.in, .83, .985), mv = toScreen(along(Math.min(1, st.in + .02), 0).aim), mv0 = toScreen(a.aim);
     lensU.dash.value = dash; lensU.streak.value.set((mv.x - mv0.x) / W, -(mv.y - mv0.y) / H).multiplyScalar(dash * 6).clampLength(0, .05);
-    if (blades) blades.visible = st.in > .862 && st.in < .975;
+    if (blades) blades.visible = !route.direct && st.in > .862 && st.in < .975;
     lensU.band.value = 1 - .6 * ease(st.in / .5); lensU.macro.value = ease((st.in - .3) / .2);
     // what calls, and its throb on the heartbeat
     st.pulse *= Math.exp(-dt * 2.2); st.cueK += ((st.cue ? 1 : 0) - st.cueK) * (1 - Math.exp(-dt * 2));
     const cp = st.cue === 2 ? route.win : route.gap;
-    if (cp) { const c = toScreen(cp); cueAt.x = c.x; cueAt.y = c.y; lensU.cuePx.value.set(c.x * pr, c.y * pr, (st.cue === 2 ? 60 : 26) * pr * Math.min(W, H) / 900); }
+    if (cp) { const c = toScreen(cp); cueAt.x = c.x; cueAt.y = c.y; lensU.cuePx.value.set(c.x * pr, c.y * pr, (st.cue === 2 && st.in > .5 ? 60 : 26) * pr * Math.min(W, H) / 900); }
     lensU.throb.value = st.cueK * st.pulse; lensU.amount.value = ease(st.settle); lensU.dark.value = ease((st.enter - .45) / .5);
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     focusT.update(rt.depthTexture, focusAt, camera, dt, 5); lensU.fzTex.value = focusT.texture.value; setLensCamera(lensU, camera); lensU.lensFar.value = f * 2;
