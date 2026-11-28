@@ -1,0 +1,362 @@
+// The church on Federal Hill, as Blake's field glasses show it: console 17's clay (models/web/church2/church.glb) with ONE
+// painting laid on it from the camera it was painted over (wide_camera), a tilt-shift diorama the pointer is the lens of,
+// as on the moor. Things wake under the pointer (the crow on the fence, the stray cat on the wall, the loose shutter,
+// the shop sign) and settle back exactly as painted. The way in: the gap in the fence calls; resting on it, the view
+// moves in (one continuous move, its turn never changing) through the gap, up the rubble, along the weeds to the open
+// cellar window; resting on that, the sash swings in and the view goes in and down into the dark.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const BASE = 'models/web/church2/';
+const SHIFT_ROOM = .045;   // the pointer's shift, as a share of the view kept free round it (about 2% of the frame)
+
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+const bump = (a, t0, t1) => Math.sin(Math.PI * ease((a - t0) / (t1 - t0)));
+const E = new THREE.Euler(), Q = new THREE.Quaternion();
+const turn = (n, x, y, z) => { if (n) n.o.quaternion.copy(n.q).multiply(Q.setFromEuler(E.set(x, y, z))); };
+// what the pointer can wake: each a little scene, a from 0 to 1, moving the piece's nodes from their rest (J(name) gives
+// { o, q, p, s }); afterwards every node is put back exactly
+// the small pieces (crow, cat, shutter, sign) read only close in; at the 290 m diorama they are a few pixels, so there the
+// things that wake are the SPOTS below, drawn by the lens over the painting
+const CLOSE_PIECES = false;
+const PIECES = [
+  // the crow on the fence: two hops, a caw (its beak opens, its head jerks), then it flaps off up and round in a loop and
+  // lands back on its post
+  { name: 'crow', dur: 3.4, caw: .22, anim: (a, J) => {
+    const c = J('crow'); if (!c) return;
+    const hop = Math.abs(Math.sin(Math.PI * Math.min(1, a / .1))) * .25 * (a < .1 ? 1 : 0) + Math.abs(Math.sin(Math.PI * Math.min(1, Math.max(0, a - .1) / .1))) * .25 * (a >= .1 && a < .2 ? 1 : 0);
+    const fly = ease((a - .32) / .6), loop = Math.sin(Math.PI * fly);
+    const ang = fly * Math.PI * 2;
+    c.o.position.copy(c.p).add(new THREE.Vector3(Math.sin(ang) * 5 * loop, hop + 6 * loop, (1 - Math.cos(ang)) * 2.5 * loop));
+    turn(c, 0, fly * Math.PI * 2, -.4 * loop);
+    turn(J('crow_head'), 0, 0, .7 * bump(a, .2, .3));
+    const flap = Math.sin(a * 60) * bump(a, .3, .97);
+    turn(J('crow_wing_l'), 1.1 * flap + .6 * bump(a, .3, .97), 0, 0);
+    turn(J('crow_wing_r'), -1.1 * flap - .6 * bump(a, .3, .97), 0, 0);
+  } },
+  // the stray cat on the wall: looks up and round, a big swish of its tail, and settles
+  { name: 'stray_cat', dur: 2.8, anim: (a, J) => {
+    turn(J('stray_cat_head'), 0, 1.1 * Math.sin(a * 2 * Math.PI) * bump(a, .05, .85), .5 * bump(a, .05, .85));
+    turn(J('stray_cat_tail'), 1.4 * Math.sin(a * 3 * Math.PI) * bump(a, 0, 1), 0, .8 * bump(a, .05, .95));
+    const b = J('stray_cat_body'); if (b) b.o.scale.copy(b.s).multiply(new THREE.Vector3(1, 1 + .15 * bump(a, .1, .5), 1));
+  } },
+  // the loose shutter: a gust swings it wide, it bangs back softly twice, and hangs as it was
+  { name: 'shutter_loose', dur: 2.6, bangs: [.42, .7], anim: (a, J) => {
+    const s = J('shutter_loose'); if (!s) return;
+    const sw = a < .42 ? 1.3 * Math.sin(Math.PI * a / .42) : a < .7 ? .5 * Math.sin(Math.PI * (a - .42) / .28) : .15 * Math.sin(Math.PI * (a - .7) / .3);
+    turn(s, 0, -sw, 0);
+  } },
+  // the shop sign: swings on its bracket, back and forth, slower and slower
+  { name: 'shop_sign', dur: 3.0, anim: (a, J) => {
+    turn(J('shop_sign'), .7 * Math.sin(a * 6 * Math.PI) * (1 - a) ** 1.4 * Math.min(1, a * 8), 0, 0);
+  } },
+  // the cellar window's sash (woken by the way in, not the pointer): swings in on its top hinge and stays
+  { name: 'cellar_window_sash', dur: 1e9, manual: true, anim: (a, J) => { turn(J('cellar_window_sash'), -1.25 * ease(a), 0, 0); } },
+];
+
+// where they are, as pixels of the 2560 x 1440 painting (found in the room by a ray from its camera)
+const SPOT_PX = { chimney: [1410, 302], window: [1594, 521] };
+const FLOCK = 26;
+
+export function createChurch(canvas, { onEvent } = {}) {
+  const mobile = matchMedia('(pointer: coarse)').matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
+  let W = 1, H = 1;
+  const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);
+  const camera = new THREE.PerspectiveCamera(21.2, 16 / 9, 1, 600); camera.matrixAutoUpdate = false;
+  // in: the move from the diorama through the fence gap and along the path to the cellar window, 0 to 1; enter: the sash
+  // swinging in and the view going in and down into the dark, 0 to 1; cue: what calls (0 none, 1 the gap, 2 the window);
+  // pulse: the heartbeat, set by the page
+  const st = { in: 0, enter: 0, cue: 0, cueK: 0, pulse: 0, settle: 1 };   // settle: the lens coming on after the landing, 0 to 1
+
+  // the painting, laid on the clay from its camera; where that camera did not see a surface, the painting round it, softly
+  const wideVP = new THREE.Matrix4(), depthRT = new THREE.WebGLRenderTarget(2048, 1152);
+  depthRT.depthTexture = new THREE.DepthTexture(2048, 1152); depthRT.depthTexture.type = THREE.UnsignedIntType;
+  const paintU = { paint: { value: null }, wideDepth: { value: depthRT.depthTexture }, wideVP: { value: wideVP }, widePos: { value: new THREE.Vector3() }, magK: { value: 1 } };
+  const roomMat = new THREE.ShaderMaterial({ uniforms: paintU,
+    vertexShader: `attribute vec3 rest; varying vec3 vW, vN, vR; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vR = rest; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform sampler2D paint, wideDepth; uniform mat4 wideVP; uniform vec3 widePos; uniform float magK; varying vec3 vW, vN, vR;
+      void main() {
+        vec4 c = wideVP * vec4(vR, 1.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5; float z = n.z * .5 + .5;
+        // how many screen pixels each of the painting's pixels covers here (alpha, eighths), so the lens keeps it soft
+        float mag = distance(vR, widePos) / max(distance(vW, cameraPosition), 1e-4) * magK;
+        float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0) * step(0.0, c.w);
+        float seen = inside * step(z, texture2D(wideDepth, uv).r + .00015);
+        vec3 near = vec3(.05, .035, .03);
+        if (inside > .5) { near = vec3(0.0); for (int i = 0; i < 8; i++) { float an = float(i) * .785398; near += texture2D(paint, clamp(uv + vec2(cos(an), sin(an) * 1.78) * .01, .001, .999)).rgb; } near *= .1; }
+        gl_FragColor = vec4(mix(near, texture2D(paint, uv).rgb, seen), min(.95, mag / 8.0));
+      }` });
+
+  let cams = null; const marks = {};
+  // the spots' state: t from 0 to 1 while one plays, -1 at rest; was: the pointer on it last frame
+  const spots = { flock: { t: -1, was: false, dur: 7 }, puff: { t: -1, was: false, dur: 3.2 }, light: { t: -1, was: false, dur: 3.4 } };
+  const birdSeed = Array.from({ length: FLOCK }, (_, i) => ({ a: i / FLOCK * 6.283 + Math.sin(i * 7.1), r: .75 + .5 * ((i * 37) % 11) / 11, h: ((i * 53) % 13) / 13, f: 7 + (i % 5), d: ((i * 17) % 9) / 9 * .08 }));
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  const json = u => fetch(u).then(r => r.json());
+  const tex = u => new THREE.TextureLoader().loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
+  const ready = Promise.all([loader.loadAsync(BASE + 'church.glb'), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp')]).then(([g, wj, paint]) => {
+    paintU.paint.value = paint;
+    const room = g.scene; room.updateMatrixWorld(true);
+    for (const n of ['fence_gap', 'cellar_window_open']) { const o = room.getObjectByName(n); if (o) marks[n] = o.getWorldPosition(new THREE.Vector3()); }
+    const pieceRoots = PIECES.map(p => room.getObjectByName(p.name)).filter(Boolean);
+    const inPiece = o => { for (let x = o; x; x = x.parent) if (pieceRoots.includes(x)) return true; return false; };
+    const list = [], drop = [];
+    room.traverse(o => {
+      if (!o.isMesh) return;
+      if (inPiece(o)) {
+        const a = o.geometry.attributes.position, r = new Float32Array(a.count * 3), v = new THREE.Vector3();
+        for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); r[i * 3] = v.x; r[i * 3 + 1] = v.y; r[i * 3 + 2] = v.z; }
+        o.geometry.setAttribute('rest', new THREE.BufferAttribute(r, 3)); o.material = roomMat; return;
+      }
+      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), out = new THREE.BufferGeometry();
+      for (const n of ['position', 'normal']) { const at = geo.attributes[n]; if (!at) continue; const f = new Float32Array(at.count * 3);
+        for (let i = 0; i < at.count; i++) for (let c = 0; c < 3; c++) f[i * 3 + c] = at.getComponent(i, c); out.setAttribute(n, new THREE.BufferAttribute(f, 3)); }
+      geo.dispose(); if (!out.attributes.normal) out.computeVertexNormals();
+      out.applyMatrix4(o.matrixWorld); out.setAttribute('rest', out.attributes.position.clone());
+      list.push(out); drop.push(o);
+    });
+    for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
+    const merged = mergeGeometries(list, false); list.forEach(x => x.dispose());
+    const mesh = new THREE.Mesh(merged, roomMat); mesh.matrixAutoUpdate = false; scene.add(mesh);
+    for (const p of PIECES) { const o = room.getObjectByName(p.name); if (!o) continue;
+      o.updateMatrixWorld(true); const m = o.matrixWorld.clone(); scene.add(o); o.matrixAutoUpdate = true; m.decompose(o.position, o.quaternion, o.scale);
+      p.node = o; p.rest = new Map(); o.traverse(x => { if (x.name) p.rest.set(x.name, { o: x, q: x.quaternion.clone(), p: x.position.clone(), s: x.scale.clone() }); });
+      p.J = name => p.rest.get(name); p.t = -1; p.was = false;
+      const bb = new THREE.Box3().setFromObject(o); p.centre = bb.getCenter(new THREE.Vector3()); p.radius = Math.max(.3, bb.getSize(new THREE.Vector3()).length() / 2); }
+    const P = new THREE.Matrix4().fromArray(wj.projectionMatrix);
+    cams = { pos: new THREE.Vector3().fromArray(wj.position), q: new THREE.Quaternion().fromArray(wj.quaternion), P, j: wj };
+    cams.fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cams.q);
+    const wv = new THREE.Matrix4().compose(cams.pos, cams.q, new THREE.Vector3(1, 1, 1)).invert();
+    wideVP.multiplyMatrices(P, wv); paintU.widePos.value.copy(cams.pos);
+    const dc = new THREE.PerspectiveCamera(); dc.matrixAutoUpdate = false; dc.matrixWorld.compose(cams.pos, cams.q, new THREE.Vector3(1, 1, 1)); dc.matrixWorldInverse.copy(wv);
+    dc.projectionMatrix.copy(P); dc.projectionMatrixInverse.copy(P).invert();
+    renderer.setRenderTarget(depthRT); renderer.render(scene, dc); renderer.setRenderTarget(null);
+    // the spots' places in the room: the spire's axis (belfry to finial); the smoking chimney and the lit window by a ray
+    // from the painting's camera through their pixels
+    const find = n => { const o = room.getObjectByName(n) || scene.getObjectByName(n); return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
+    spots.spireBase = (find('spire_band') || new THREE.Vector3(1.65, 42.8, 0)).clone().setY(36);
+    spots.spireTop = find('spire_finial') || new THREE.Vector3(1.65, 60.65, 0);
+    const ray = new THREE.Raycaster();
+    for (const [k, [x, y]] of Object.entries(SPOT_PX)) {
+      ray.setFromCamera(new THREE.Vector2(x / wj.width * 2 - 1, 1 - y / wj.height * 2), dc);
+      const hit = ray.intersectObject(mesh, false)[0]; spots[k] = hit ? hit.point : null;
+    }
+    buildPath(); resize();
+  });
+
+  // the way in, as points looked at on the ground: the gap, just through it, the top of the rubble, along the weeds, the
+  // cellar window; the camera keeps its turn and stands back from the point it looks at along its own line of sight
+  const route = { pts: [], d0: 290, curve: null };
+  function buildPath() {
+    const gap = marks.fence_gap || new THREE.Vector3(7.22, 1.35, -22.5), win = marks.cellar_window_open || new THREE.Vector3(-11, 3.69, -9.8);
+    const pts = [gap.clone().setY(.9), new THREE.Vector3(gap.x - .3, 1.3, gap.z + 1.6), new THREE.Vector3(gap.x - 1.6, 3.2, gap.z + 4.6),
+      new THREE.Vector3((gap.x + win.x) / 2, 3.25, (gap.z + win.z) / 2 - 1.5), win.clone().add(new THREE.Vector3(.9, -.2, -.4))];
+    route.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    route.gap = gap; route.win = win;
+    route.d0 = route.gap.clone().sub(cams.pos).dot(cams.fwd);
+  }
+  // where the view looks and how far back it stands, at a point of the way in
+  const along = (t, enter) => {
+    const k1 = .42;   // the move in to the gap, then the walk to the window
+    let aim, d;
+    if (t < k1) {
+      const u = t / k1, start = cams.pos.clone().addScaledVector(cams.fwd, route.d0);
+      aim = start.lerp(route.curve.getPoint(0), ease(u * 1.15)); d = route.d0 * Math.pow(3.2 / route.d0, ease(u));
+    } else { const u = (t - k1) / (1 - k1); aim = route.curve.getPoint(ease(u)); d = 3.2 - 1.6 * ease(u); }
+    // in through the window: on along the line of sight, past the sill and down into the cellar
+    if (enter > 0) { d -= 2.6 * ease(enter); aim.y -= 1.2 * ease((enter - .3) / .7); }
+    return { aim, d, pos: aim.clone().addScaledVector(cams.fwd, -d) };
+  };
+
+  // the frame: the scene with its depth, then the lens (the focus and the miniature's band) and the cue's glow, in one pass
+  const rt = new THREE.WebGLRenderTarget(1, 1); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
+  const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(1, 1) },
+    near: { value: 1 }, far: { value: 600 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, blurPx: { value: 10 }, macro: { value: 0 },
+    cuePx: { value: new THREE.Vector3() }, throb: { value: 0 }, dark: { value: 0 }, amount: { value: 1 },
+    birds: { value: Array.from({ length: FLOCK }, () => new THREE.Vector4()) }, puff: { value: new THREE.Vector4() }, puff2: { value: new THREE.Vector4() }, puffT: { value: new THREE.Vector2() }, lamp: { value: new THREE.Vector4() }, curtain: { value: -1 } };
+  const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `#include <packing>
+      uniform sampler2D tColor, tDepth; uniform vec2 res, focusUv; uniform vec3 cuePx; uniform float near, far, band, blurPx, macro, throb, dark, amount; uniform vec4 birds[${FLOCK}]; uniform vec4 puff, puff2, lamp; uniform vec2 puffT; uniform float curtain; varying vec2 vUv;
+      float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float a = .5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnz(p); p = p * 2.1 + 3.7; a *= .5; } return s; }
+      float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+      float viewZ(vec2 p) { return -perspectiveDepthToViewZ(texture2D(tDepth, p).x, near, far); }
+      void main() {
+        float z = viewZ(vUv), fz = viewZ(focusUv);
+        float blur = max(smoothstep(.02, .5, abs(z - fz) / fz), smoothstep(.07, .34, abs(vUv.y - focusUv.y)) * band);
+        float mag = texture2D(tColor, vUv).a * 8.0;
+        blur = max(blur, smoothstep(1.7, 3.2, mag) * .85);       // where the painting is magnified past about twice
+        blur = max(blur, macro * smoothstep(.0, .6, abs(z - fz) / fz));
+        blur *= amount;
+        vec2 px = 1.0 / res * blur * blurPx;
+        float turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+        vec3 soft = vec3(0.0);
+        for (int i = 0; i < 32; i++) { float a = float(i) * 2.39996323 + turn, r = sqrt((float(i) + .5) / 32.0); soft += texture2D(tColor, vUv + px * r * vec2(cos(a), sin(a))).rgb; }
+        vec3 col = mix(texture2D(tColor, vUv).rgb, soft / 32.0, min(1.0, blur * 1.5));
+        vec2 pp = vec2(vUv.x * res.x, (1.0 - vUv.y) * res.y);
+        // the lit window: first the curtain twitches across the light, then the light goes out to an unlit pane (dim blue-grey
+        // glass with a faint sky in it, never black), a beat, and it comes back on
+        if (lamp.w > 0.0 || curtain >= 0.0) { vec2 q = (pp - lamp.xy) / lamp.z; q.y -= .5; float inside = (1.0 - smoothstep(.36, .48, abs(q.x))) * (1.0 - smoothstep(.85, .98, abs(q.y)));   // the whole window, both its panes
+          vec3 unlit = mix(vec3(.11, .13, .17), vec3(.24, .2, .22), smoothstep(.6, -.6, q.y)) * (.9 + .2 * smoothstep(.2, -.5, q.x - q.y * .3));
+          col = mix(col, unlit, inside * lamp.w);
+          if (curtain >= 0.0) { float edge = mix(-.55, .55, curtain); float drawn = smoothstep(edge + .06, edge - .06, q.x);   // the curtain's shadow sliding across
+            col = mix(col, col * vec3(.45, .36, .3), inside * drawn * (1.0 - lamp.w) * .85); } }
+        // smoke: a soft billowing puff, swelling, rising and drifting with the wind, fraying apart, warm on its sunset side
+        for (int k = 0; k < 2; k++) { vec4 pf = k == 0 ? puff : puff2; if (pf.w > 0.0) {
+          float age = k == 0 ? puffT.x : puffT.y; vec2 q = (pp - pf.xy) / pf.z;
+          float n = fbm(q * 2.2 + vec2(age * 1.3, -age * 2.0) + float(k) * 5.0), body = exp(-dot(q, q) * 1.6);
+          float dens = smoothstep(.32 + .38 * age, .85, n * 1.25 * body + body * .35) * pf.w;
+          vec3 smoke = mix(vec3(.36, .31, .28), vec3(.6, .45, .34), smoothstep(.2, -.6, q.x + q.y * .4));   // lit from the low sun on one side
+          col = mix(col, smoke, clamp(dens, 0.0, .8)); } }
+        // the crows: small dark birds, wings beating
+        for (int i = 0; i < ${FLOCK}; i++) { vec4 b = birds[i]; if (b.z <= 0.0) continue;
+          vec2 q = (pp - b.xy) / b.z; if (dot(q, q) > 4.0) continue;
+          float fl = sin(b.w) * .55, d = min(seg(q, vec2(-1.0, -fl), vec2(0.0, .1)), seg(q, vec2(1.0, -fl), vec2(0.0, .1)));
+          col = mix(col, col * .55 + vec3(.2, .13, .09), (1.0 - smoothstep(.22, .4, d)) * .7);   // the low sun along their wings
+          col = mix(col, vec3(.02, .018, .018), 1.0 - smoothstep(.1, .22, d)); }
+        // what calls: a faint warm throb on each heartbeat
+        if (throb > 0.0) { vec2 p = pp; float d = length(p - cuePx.xy), gr = cuePx.z * (1.0 + .2 * throb);
+          col += vec3(1.0, .62, .32) * throb * .55 * exp(-d * d / (gr * gr)); }
+        gl_FragColor = vec4(col * (1.0 - dark), 1.0);
+      }` }));
+  const post = new THREE.Scene(); post.add(lens); const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  const windowFor = () => {
+    const aS = W / H, aP = 16 / 9; let hx, hy;
+    if (aS < aP) { hy = 1 / (1 + SHIFT_ROOM); hx = hy * aS / aP; } else { hx = 1 / (1 + SHIFT_ROOM); hy = hx * aP / aS; }
+    return { hx, hy };
+  };
+  // the window's centre at rest: the painting's composition, kept inside it with room for the shift
+  const restCentre = () => {
+    const win = windowFor(), wj = cams.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
+    const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
+    return { x: Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1)), y: Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2)), win };
+  };
+  // the landing's framing, for the eyepiece's glass to hold the same picture as this scene's first frame: the screen
+  // pixels per painting pixel, and the painting point (pixels of an image iw x ih) at the screen's middle
+  const frameFor = (iw, ih) => { const c = restCentre(); return { sc: W / (iw * c.win.hx), mx: (c.x + 1) / 2 * iw, my: (1 - c.y) / 2 * ih }; };
+
+  const resize = () => {
+    W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
+    renderer.setSize(W, H, false); const pr = renderer.getPixelRatio();
+    rt.setSize(Math.round(W * pr), Math.round(H * pr)); lensU.res.value.set(W * pr, H * pr);
+    lensU.blurPx.value = 14 * Math.min(W, H) / 800 * pr;
+  };
+  addEventListener('resize', resize); resize();
+
+  const view = { x: 0, y: 0 }, look = { x: 0, y: 0 }, focusAt = new THREE.Vector2(.5, .5);
+  let pointerActive = false, time = 0; const cueAt = { x: 0, y: 0 };
+  const toScreen = p => { const q = p.clone().project(camera); return { x: (q.x * .5 + .5) * W, y: (-q.y * .5 + .5) * H, z: q.z }; };
+
+  const render = dt => {
+    if (!cams) return;
+    time += dt;
+    const idleX = Math.sin(time * .17) * .55, idleY = Math.sin(time * .11 + 1.3) * .35, ez = 1 - Math.exp(-dt * 4);
+    view.x += ((pointerActive ? look.x : idleX) - view.x) * ez; view.y += ((pointerActive ? look.y : idleY) - view.y) * ez;
+    const a = along(st.in, st.enter), pos = a.pos;
+    const n = Math.max(.05, Math.min(a.d * .3, 200)), f = a.d + 500;
+    const P = cams.P.clone(), e = P.elements; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
+    camera.matrixWorld.compose(pos, cams.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    // the window slides from the painting's composition to centre on the point looked at as the view moves in
+    const rc = restCentre(), win = rc.win, aimN = a.aim.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(P);
+    const s = ease(st.in / .3), still = 1 - .7 * ease(st.in / .2);   // the pointer's shift stays, smaller, on the way in
+    const cx = rc.x + (aimN.x - rc.x) * s + view.x * win.hx * SHIFT_ROOM * still, cy = rc.y + (aimN.y - rc.y) * s - view.y * win.hy * SHIFT_ROOM * still;
+    const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
+    camera.projectionMatrix.copy(T.multiply(P)); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    camera.near = n; camera.far = f;
+    const pr = renderer.getPixelRatio();
+    paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
+    animate(dt); spotsPlay(dt, pr);
+    // the focus: where the pointer rests at the diorama (or the painting's subject); on the way in, the point looked at
+    const tgt = toScreen(a.aim), atRest = 1 - ease(st.in / .08);
+    const fx = pointerActive && atRest > .5 ? (look.x + 1) * .5 : tgt.x / W, fy = pointerActive && atRest > .5 ? (1 - look.y) * .5 : 1 - tgt.y / H;
+    focusAt.x += (fx - focusAt.x) * (1 - Math.exp(-dt * 8)); focusAt.y += (fy - focusAt.y) * (1 - Math.exp(-dt * 8));
+    lensU.focusUv.value.copy(focusAt); lensU.near.value = n; lensU.far.value = f;
+    lensU.band.value = 1 - .6 * ease(st.in / .5); lensU.macro.value = ease((st.in - .3) / .2);
+    // what calls, and its throb on the heartbeat
+    st.pulse *= Math.exp(-dt * 2.2); st.cueK += ((st.cue ? 1 : 0) - st.cueK) * (1 - Math.exp(-dt * 2));
+    const cp = st.cue === 2 ? route.win : route.gap;
+    if (cp) { const c = toScreen(cp); cueAt.x = c.x; cueAt.y = c.y; lensU.cuePx.value.set(c.x * pr, c.y * pr, (st.cue === 2 ? 60 : 26) * pr * Math.min(W, H) / 900); }
+    lensU.throb.value = st.cueK * st.pulse; lensU.amount.value = ease(st.settle); lensU.dark.value = ease((st.enter - .45) / .5);
+    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.render(post, flat);
+  };
+
+  // the pointer resting on a piece wakes it, at the diorama; it must leave and come back to wake it again
+  const animate = dt => {
+    const px = (look.x + 1) * .5 * W, py = (look.y + 1) * .5 * H, atRest = st.in <= 0;
+    for (const p of PIECES) {
+      if (!p.node) continue;
+      if (!p.manual) {
+        const c = p.centre.clone().project(camera), cx = (c.x * .5 + .5) * W, cy = (-c.y * .5 + .5) * H;
+        const e = p.centre.clone().add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(p.radius)).project(camera);
+        const r = Math.max(14, Math.abs((e.x - c.x) * .5 * W) * .8);
+        const over = pointerActive && atRest && CLOSE_PIECES && Math.hypot(px - cx, py - cy) < r;
+        if (over && !p.was && p.t < 0) p.t = 0;
+        p.was = over;
+      }
+      if (p.t >= 0 || p.manual) {
+        const tPrev = p.t; if (!p.manual) p.t += dt / p.dur; const a = p.manual ? p.k || 0 : Math.min(1, p.t);
+        if (p.caw != null && tPrev < p.caw && p.t >= p.caw && onEvent) onEvent('caw');
+        for (const b of p.bangs || []) if (tPrev < b && p.t >= b && onEvent) onEvent('bang');
+        for (const r of p.rest.values()) { r.o.quaternion.copy(r.q); r.o.position.copy(r.p); r.o.scale.copy(r.s); }
+        if (!p.manual && p.t >= 1) p.t = -1; else p.anim(a, p.J);
+      }
+    }
+    const sash = PIECES.find(p => p.name === 'cellar_window_sash'); if (sash) sash.k = ease(st.enter / .4);
+  };
+
+  // the spots: the pointer on the spire (anywhere along it), on the smoking chimney, on the lit window, at the diorama
+  const spotsPlay = (dt, pr) => {
+    const px = (look.x + 1) * .5 * W, py = (look.y + 1) * .5 * H, atRest = st.in <= 0 && pointerActive;
+    const sb = spots.spireBase && toScreen(spots.spireBase), stp = spots.spireTop && toScreen(spots.spireTop);
+    const segD = (a, b) => { const ax = px - a.x, ay = py - a.y, bx = b.x - a.x, by = b.y - a.y, h = Math.max(0, Math.min(1, (ax * bx + ay * by) / (bx * bx + by * by))); return Math.hypot(ax - bx * h, ay - by * h); };
+    const ch = spots.chimney && toScreen(spots.chimney), wn = spots.window && toScreen(spots.window);
+    const unit = Math.min(W, H) / 900;   // a pixel of the frame at 900 tall
+    const hits = { flock: sb && stp && segD(sb, stp) < 22 * unit, puff: ch && Math.hypot(px - ch.x, py - ch.y) < 18 * unit, light: wn && Math.hypot(px - wn.x, py - wn.y) < 16 * unit };
+    for (const k of Object.keys(hits)) { const s = spots[k], over = atRest && hits[k];
+      if (over && !s.was && s.t < 0) { s.t = 0; if (k === 'flock' && onEvent) onEvent('caw'); }
+      s.was = over; if (s.t >= 0) { const tp = s.t; s.t += dt / s.dur; if (k === 'flock' && onEvent) for (const c of [.18, .4, .62]) if (tp < c && s.t >= c) onEvent('caw'); if (s.t >= 1) s.t = -1; } }
+    // the flock: out of the belfry's louvres, wheeling up round the spire in a loose spiral, and back in out of sight
+    const U = lensU, f = spots.flock;
+    for (let i = 0; i < FLOCK; i++) {
+      const b = birdSeed[i], v = U.birds.value[i];
+      if (f.t < 0 || !sb) { v.z = 0; continue; }
+      const a = Math.max(0, Math.min(1, (f.t - b.d) / (1 - b.d * 1.5))), out = Math.sin(Math.PI * a);
+      if (a <= 0 || a >= 1) { v.z = 0; continue; }
+      const base = spots.spireBase, R = (2 + 14 * Math.pow(out, .6)) * b.r, ang = b.a + a * 9.5 * (b.r > 1 ? 1 : .8);
+      const w = new THREE.Vector3(base.x + Math.cos(ang) * R, base.y + 2 + 24 * out * (.6 + .6 * b.h) + 3 * Math.sin(a * 13 + i), base.z + Math.sin(ang) * R);
+      const q = toScreen(w); v.set(q.x * pr, q.y * pr, 6.5 * unit * pr * Math.min(1, out * 6) * (.85 + .3 * b.h), time * b.f * 2 + i);
+    }
+    // the chimney's cough: a big round puff rising and spreading, then a smaller one, both thinning away
+    const pf = spots.puff;
+    for (const [k, delay] of [['puff', 0], ['puff2', .22]]) {
+      const v = U[k].value; const a = pf.t < 0 ? -1 : (pf.t - delay) / (1 - delay);
+      if (a <= 0 || a >= 1 || !ch) { v.w = 0; continue; }
+      const top = spots.chimney.clone().add(new THREE.Vector3(5 * a * a, 1.5 + 14 * Math.pow(a, .75), -2.5 * a * a)), q = toScreen(top);
+      v.set(q.x * pr, q.y * pr, (6 + 26 * Math.pow(a, .6)) * unit * pr * (k === 'puff' ? 1 : .7), Math.min(1, a * 5) * (1 - a * a));
+      U.puffT.value[k === 'puff' ? 'x' : 'y'] = a;
+    }
+    // the light: the curtain twitches across, out, a beat, back on
+    const lt = spots.light, lv = U.lamp.value;
+    if (lt.t < 0 || !wn) lv.w = 0;
+    else { const a = lt.t, off = ease((a - .22) / .1) * (1 - ease((a - .74) / .14));
+      lv.set(wn.x * pr, wn.y * pr, 9 * unit * pr, off);
+      // the curtain: twitches part way across and back, then is drawn right across just before the light goes
+      U.curtain.value = a < .22 ? .35 * bump(a, 0, .12) + ease((a - .13) / .09) : a < .74 ? 1 : 1 - ease((a - .86) / .12); }
+    if (lt.t < 0) U.curtain.value = -1;
+  };
+  const setPointer = (x, y) => { pointerActive = true; look.x = x; look.y = y; };
+  const dispose = () => {
+    removeEventListener('resize', resize);
+    scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    roomMat.dispose(); lens.geometry.dispose(); lens.material.dispose(); if (paintU.paint.value) paintU.paint.value.dispose();
+    depthRT.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
+  };
+  return { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }) };
+}

@@ -15,7 +15,7 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
 body { font-family: Cormorant, Georgia, serif; -webkit-font-smoothing: antialiased; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-#bay, #lab, #study { opacity: 0; }
+#bay, #lab, #study, #church2 { opacity: 0; }
 .cap { position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%); width: min(92vw, 760px); text-align: center;
   font-style: italic; font-weight: 400; font-size: clamp(20px, 2.6vw, 30px); line-height: 1.35; letter-spacing: .01em;
   opacity: 0; transition: opacity 1.4s ease; pointer-events: none; text-shadow: 0 0 18px #000; text-wrap: balance; }
@@ -84,6 +84,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 <canvas id="bay"></canvas>
 <canvas id="lab"></canvas>
 <canvas id="study"></canvas>
+<canvas id="church2"></canvas>
 <canvas id="c"></canvas>
 <div class="cap" id="cap"></div>
 <div class="place" id="place"></div>
@@ -114,6 +115,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     firing: false,    // the laser firing single photons at the stone
     fireA: 1,         // the beam and its photons, fading as the view moves in to the stone, 0 to 1
     church: 0,        // the church in the stone, held on this canvas once the lab is let go, 0 to 1
+    church2: 0,       // the church scene is showing
     heart: 0,         // the heartbeat going on with no point showing (into the stone and after), 0 or 1
     clear: 0,         // the ring clearing it on a later heartbeat, 0 to 1
     lab: 0,           // the lab is showing
@@ -152,22 +154,23 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     ['bay', 'the bay zoomed out'], ['drop', 'the zoom and drop'], ['underwater', 'underwater'], ['floor', 'the floor'], ['dark', 'the dark beat'],
     ['lab', 'the lab'], ['open', 'the box opens'], ['machine', 'the machine fires'], ['dive', 'into the stone'],
     ['church', 'the church in the stone'], ['study', 'out to the study'],
-    ['glasses', 'the field glasses calling']];
+    ['glasses', 'the field glasses calling'],
+    ['churchrest', 'the church on the hill'], ['gap', 'the gap in the fence'], ['cellar', 'the cellar window']];
   const AT = q0.get('at');
   const SCENE_OF = { point: 'opening', lines: 'opening', sweep: 'opening', bay: 'bay', drop: 'bay', underwater: 'bay', floor: 'bay', dark: 'bay',
-    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab' };
+    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', gap: 'lab', cellar: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b95')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b96')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b95')).then(m => { lab = m.createLab($('lab'), { room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b96')).then(m => { lab = m.createLab($('lab'), { room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b95')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b96')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -353,6 +356,27 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       gn.gain.setValueAtTime(0, at); gn.gain.linearRampToValueAtTime(g, at + .006); gn.gain.exponentialRampToValueAtTime(.0004, at + d);
       o.connect(gn).connect(bus.sfx); o.start(at); o.stop(at + d + .05);
     }
+  };
+  // ---- the church scene's little sounds, made here: the crow's caw (a rough falling squawk, twice) and the loose
+  // shutter's soft bang (a low knock of wood) ----
+  const caw = () => {
+    if (!soundOn || !ac || !bus) return;
+    for (const at of [ac.currentTime + .01, ac.currentTime + .32]) {
+      const o = ac.createOscillator(), o2 = ac.createOscillator(), gn = ac.createGain(), bp = ac.createBiquadFilter();
+      o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(820, at); o.frequency.exponentialRampToValueAtTime(520, at + .22);
+      o2.frequency.setValueAtTime(37, at); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 2.2;
+      const am = ac.createGain(); am.gain.value = 300; o2.connect(am).connect(o.frequency);
+      gn.gain.setValueAtTime(0, at); gn.gain.linearRampToValueAtTime(.05, at + .02); gn.gain.exponentialRampToValueAtTime(.0005, at + .26);
+      o.connect(bp).connect(gn).connect(bus.sfx); o.start(at); o2.start(at); o.stop(at + .3); o2.stop(at + .3);
+    }
+  };
+  const bang = () => {
+    if (!soundOn || !ac || !bus) return;
+    const at = ac.currentTime + .01, n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * .25, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * .03));
+    n.buffer = b; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; const gn = ac.createGain(); gn.gain.value = .35;
+    n.connect(lp).connect(gn).connect(bus.sfx); n.start(at);
+    thump(at, 110, 70, .25);
   };
   // ---- the heartbeat: the two beats cut from the ElevenLabs take, in turn, or one made here (?beat=synth) ----
   const beat = () => {
@@ -565,7 +589,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     const pointDy = openingCam.y * H * .0015 * openingDepth;
     const eyeDx = openingCam.x * W * .003 * openingDepth;
     const eyeDy = openingCam.y * H * .0025 * openingDepth;
-    if (study && S.study > 0) {
+    if (church2 && S.church2 > 0) {
+      church2.render(dt);
+      const p = church2.cueScreen(); cx = p.x; cy = p.y;   // what is observed there: what calls
+      g.clearRect(0, 0, W, H);
+    } else if (study && S.study > 0) {
       study.render(dt);
       const p = study.eyeScreen(); cx = p.x; cy = p.y;   // what is observed in the study: the field glasses
       g.clearRect(0, 0, W, H);
@@ -781,7 +809,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       const n = Math.floor(t / 3.33); if (n !== lastBeat) { lastBeat = n; if (S.pt > .5) beat(); if (lab) lab.st.pulse = 1; beatWaiters.splice(0).forEach(f => f()); }
     }
     // with no point, the heart still beats: into the stone, through its visions and on the church
-    else if (S.heart) { const n = Math.floor(t / 3.33); if (n !== lastBeat) { lastBeat = n; beat(); if (lab) lab.st.pulse = 1; if (study) study.st.pulse = 1; beatWaiters.splice(0).forEach(f => f()); } }
+    else if (S.heart) { const n = Math.floor(t / 3.33); if (n !== lastBeat) { lastBeat = n; beat(); if (lab) lab.st.pulse = 1; if (study) study.st.pulse = 1; if (church2) church2.st.pulse = 1; beatWaiters.splice(0).forEach(f => f()); } }
     // the hold ring
     // the ring fills round the cursor while it rests on the point
     if (S.ring > 0 && mouse.on) {
@@ -802,7 +830,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // Enter, is enough at once ----
   let canHold = false, holding = false, done = null, armed = false;
   const HOLD = .6, mouse = { x: 0, y: 0, on: false };
-  const near = () => Math.hypot(mouse.x - P.x, mouse.y - P.y) < Math.max(60, Math.min(W, H) * .07);
+  // (a small thing among others, as the gap in the fence beside the crow, asks for a closer rest: S.nearR)
+  const near = () => Math.hypot(mouse.x - P.x, mouse.y - P.y) < (S.nearR || Math.max(60, Math.min(W, H) * .07));
   let holdLast = 0;
   const tick = now => {
     if (!canHold) return;
@@ -820,6 +849,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; }
     // the pointer racks the bay's focus
     if (bay) { bay.look.x = Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)); bay.look.y = Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)); }
+    if (church2) church2.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
     if (study) study.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
     if (lab) lab.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
   });
@@ -1112,17 +1142,50 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // view is there, at the building
   let churchPlain = null;
   async function toChurch() {
-    const im = img('models/web/church_plain_wide.webp?v=1'); try { await im.decode(); churchPlain = im; } catch (e) { churchPlain = churchImg; }
     tweenOn(study.st, 'cue', 0, 800);
-    study.setChurch(churchPlain, { x: 0, y: 0 });
+    // the church scene loads while the view goes back in; the glass holds its painting, framed as its first frame is
+    const scene = loadChurch2();
+    const im = img('models/web/church2/wide_paint.webp?v=1'); try { await im.decode(); churchPlain = im; } catch (e) { churchPlain = churchImg; }
+    const ch = await scene;
+    study.setChurch(churchPlain, { x: 0, y: 0 }, ch ? (iw, ih) => ch.frameFor(iw, ih) : null);
     mark('church2');
     // in until the glass is most of the screen's height, its rim in view; then the rim bends out past the edges
     await tweenOn(study.st, 'out', study.outAtRim(.85), 6500);
     await tweenOn(study.st, 'warp', 1, 1600);
-    // at the building: held on this canvas as the church was, and the study let go
-    churchImg = churchPlain; holdView.x = holdView.y = 0; S.church = 1;
+    if (!ch) { churchImg = churchPlain; holdView.x = holdView.y = 0; S.church = 1; }
+    else { church2.st.settle = 0; tweenOn(church2.st, 'settle', 1, 2200); church2.render(0); $('church2').style.opacity = 1; S.church2 = 1; }
     await wait(120);
     S.study = 0; study.dispose(); $('study').remove(); study = null; window.observerStudy = null;
+    if (ch) return churchScene();
+    S.heart = 0;
+  }
+  // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
+  // calls, then the open cellar window; through them, in and down into the dark ----
+  let church2 = null, church2Load = null;
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b96')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  async function churchScene() {
+    mark('churchrest');
+    await wait(7000);
+    // the way in waits for its close paintings (the gap, the cellar window): until they land the church holds as a diorama
+    if (!church2.hasClose && !q0.has('wayin')) return;
+    mark('gap');
+    // the gap in the fence calls, faintly, on each heartbeat; resting on it is the way in
+    church2.st.cue = 1; S.nearR = Math.max(24, Math.min(W, H) * .03);
+    let seen = false;
+    (async () => { await wait(9000); while (!seen) { tip('observe', howToNow(), 4500); await wait(16000); } })();
+    await waitHold(); seen = true; hideTip('observe'); S.ring = 0;
+    church2.st.cue = 0;
+    // through the gap, up the rubble, along the weeds to the cellar window
+    await tweenOn(church2.st, 'in', 1, 12000);
+    church2.st.cue = 2; S.nearR = 0;
+    seen = false;
+    (async () => { await wait(9000); while (!seen) { tip('observe', howToNow(), 4500); await wait(16000); } })();
+    await waitHold(); seen = true; hideTip('observe'); S.ring = 0;
+    church2.st.cue = 0;
+    mark('cellar');
+    // the sash swings in; in and down into the dark
+    await tweenOn(church2.st, 'enter', 1, 4500);
+    // the dark, held: inside the church is the next scene
     S.heart = 0;
   }
 })();

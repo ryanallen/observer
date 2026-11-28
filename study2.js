@@ -74,10 +74,10 @@ export function createStudy(canvas, { onEvent } = {}) {
   const farVP = new THREE.Matrix4(), farDepthRT = new THREE.WebGLRenderTarget(2048, 1152);
   farDepthRT.depthTexture = new THREE.DepthTexture(2048, 1152); farDepthRT.depthTexture.type = THREE.UnsignedIntType;
   const paintU = { cutOn: { value: 0 }, cutInv: { value: new THREE.Matrix4() }, paint: { value: null }, wideDepth: { value: wideDepthRT.depthTexture }, wideVP: { value: wideVP }, widePos: { value: new THREE.Vector3() }, magK: { value: 1 },
-    farPaint: { value: null }, farDepth: { value: farDepthRT.depthTexture }, farVP: { value: farVP }, hasFar: { value: 0 } };
+    farPaint: { value: null }, farDepth: { value: farDepthRT.depthTexture }, farVP: { value: farVP }, hasFar: { value: 0 }, farK: { value: 0 } };
   const roomMat = new THREE.ShaderMaterial({ uniforms: paintU,
     vertexShader: `attribute vec3 rest; varying vec3 vW, vN, vR; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vR = rest; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D paint, wideDepth, farPaint, farDepth; uniform mat4 wideVP, farVP, cutInv; uniform float cutOn; uniform vec3 widePos; uniform float magK, hasFar; varying vec3 vW, vN, vR;
+    fragmentShader: `uniform sampler2D paint, wideDepth, farPaint, farDepth; uniform mat4 wideVP, farVP, cutInv; uniform float cutOn; uniform vec3 widePos; uniform float magK, hasFar, farK; varying vec3 vW, vN, vR;
       void main() {
         // the clock's case front, inside the door's frame, while the door stands open
         if (cutOn > .5) { vec3 l = (cutInv * vec4(vW, 1.0)).xyz; if (l.x > .1 && l.x < .1205 && l.y > .65 && l.y < 1.47 && abs(l.z) < .12) discard; }
@@ -88,14 +88,16 @@ export function createStudy(canvas, { onEvent } = {}) {
         float seen = inside * step(z, texture2D(wideDepth, uv).r + .0004);
         vec3 clay = vec3(.07, .055, .045) * (.35 + .65 * max(dot(normalize(vN), normalize(vec3(-.5, .8, .3))), 0.0));
         if (inside > .5) { clay = vec3(0.0); for (int i = 0; i < 8; i++) { float an = float(i) * .785398; clay += texture2D(paint, clamp(uv + vec2(cos(an), sin(an) * 1.78) * .012, .001, .999)).rgb; } clay *= .1; }
-        vec3 col = clay;
+        vec3 col = clay; float fseen = 0.0; vec3 fcol = clay;
         if (hasFar > .5) {
           vec4 cf = farVP * vec4(vR, 1.0); vec3 nf = cf.xyz / cf.w; vec2 uf = nf.xy * .5 + .5;
           float inF = step(0.0, uf.x) * step(uf.x, 1.0) * step(0.0, uf.y) * step(uf.y, 1.0) * step(0.0, cf.w);
-          col = mix(clay, texture2D(farPaint, uf).rgb, inF * step(nf.z * .5 + .5, texture2D(farDepth, uf).r + .0004));
+          fseen = inF * step(nf.z * .5 + .5, texture2D(farDepth, uf).r + .0004); fcol = texture2D(farPaint, uf).rgb;
+          col = mix(clay, fcol, fseen);
         }
         vec2 ed = min(uv, 1.0 - uv); float feather = hasFar > .5 ? smoothstep(0.0, .03, min(ed.x, ed.y)) : 1.0;
-        gl_FragColor = vec4(mix(col, texture2D(paint, uv).rgb, seen * feather), min(.95, mag / 8.0));   // alpha under 1: the room
+        vec3 outc = mix(col, texture2D(paint, uv).rgb, seen * feather * (1.0 - farK * fseen));
+        gl_FragColor = vec4(outc, min(.95, mag / 8.0));   // alpha under 1: the room
       }` });
   // the field glasses up close are their own: dark lacquered brass and leather, catching the window's light along their
   // edges; out in the room they wear the painting like everything else
@@ -188,9 +190,13 @@ export function createStudy(canvas, { onEvent } = {}) {
     let src = cams.wide;
     if (far) { const [fj, fp] = far, P = fj.projectionMatrix ? new THREE.Matrix4().fromArray(fj.projectionMatrix) : cams.wide.P.clone();
       if (!fj.projectionMatrix) { const e = P.elements, n = fj.near, f = fj.far; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n); }
-      src = { pos: new THREE.Vector3().fromArray(fj.position), q: new THREE.Quaternion().fromArray(fj.quaternion), P, j: fj };
-      paintU.paint.value.dispose(); paintU.paint.value = fp; }
-    cams.end = src;
+      cams.far = { pos: new THREE.Vector3().fromArray(fj.position), q: new THREE.Quaternion().fromArray(fj.quaternion), P, j: fj };
+      const fv = new THREE.Matrix4().compose(cams.far.pos, cams.far.q, new THREE.Vector3(1, 1, 1)).invert(); farVP.multiplyMatrices(P, fv);
+      const fd = new THREE.PerspectiveCamera(); fd.matrixAutoUpdate = false; fd.matrixWorld.compose(cams.far.pos, cams.far.q, new THREE.Vector3(1, 1, 1)); fd.matrixWorldInverse.copy(fv);
+      fd.projectionMatrix.copy(P); fd.projectionMatrixInverse.copy(P).invert();
+      renderer.setRenderTarget(farDepthRT); renderer.render(scene, fd); renderer.setRenderTarget(null);
+      paintU.farPaint.value = fp; paintU.hasFar.value = 1; }
+    cams.end = cams.far || src;
     const wv = new THREE.Matrix4().compose(src.pos, src.q, new THREE.Vector3(1, 1, 1)).invert();
     wideVP.multiplyMatrices(src.P, wv); paintU.widePos.value.copy(src.pos);
     // what the painting's camera saw, as depth, once
@@ -200,7 +206,7 @@ export function createStudy(canvas, { onEvent } = {}) {
     // the move: from the eyepiece out along the line through the wide camera, to the painting's own camera
     eyeL.copy(eye);
     path.R = cams.wide.pos.distanceTo(eye) / cams.close.pos.distanceTo(eye);
-    const END = END_ASKED || src.pos.distanceTo(eye) / cams.wide.pos.distanceTo(eye);
+    const END = END_ASKED || cams.end.pos.distanceTo(eye) / cams.wide.pos.distanceTo(eye);
     path.kEnd = 1 + Math.log(END) / Math.log(path.R);
     resize();
   });
@@ -275,12 +281,14 @@ export function createStudy(canvas, { onEvent } = {}) {
     if (aS < aP) { hy = 1 / (1 + SHIFT_ROOM); hx = hy * aS / aP; } else { hx = 1 / (1 + SHIFT_ROOM); hy = hx * aP / aS; }
     return { hx, hy };
   };
-  let church = null; const churchShift0 = new THREE.Vector2();
+  let church = null, churchFrame = null; const churchShift0 = new THREE.Vector2();
   const setChurchFrame = () => {
     const iw = church.image.naturalWidth || church.image.width, ih = church.image.naturalHeight || church.image.height;
     const sc = Math.max(W / iw, H / ih) * CHURCH_ZOOM, hh = (H / 2 + CHURCH_SHIFT * H) / sc;
     lensU.csize.value.set(iw, ih); path.cmid0 = Math.max(hh, Math.min(ih - hh, 0)); lensU.cmid.value.set(iw / 2, path.cmid0);
     path.csc = sc;
+    // a picture with its own framing (the next scene's first frame): its scale and middle as that scene has them
+    if (churchFrame) { const f = churchFrame(iw, ih); path.csc = f.sc; path.cmid0 = f.my; lensU.cmid.value.set(f.mx, f.my); }
   };
   const resize = () => {
     W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
@@ -308,7 +316,8 @@ export function createStudy(canvas, { onEvent } = {}) {
   const v3 = new THREE.Vector3();
 
   // the church in the stone, as the page holds it, and where the pointer had shifted it (px)
-  const setChurch = (el, shift = { x: 0, y: 0 }) => {
+  const setChurch = (el, shift = { x: 0, y: 0 }, frame = null) => {
+    churchFrame = frame;
     if (church) church.dispose();
     church = new THREE.Texture(el); church.colorSpace = THREE.NoColorSpace; church.minFilter = THREE.LinearFilter; church.generateMipmaps = false; church.needsUpdate = true;
     lensU.church.value = church; churchShift0.set(shift.x, shift.y); setChurchFrame();
@@ -366,6 +375,7 @@ export function createStudy(canvas, { onEvent } = {}) {
     lensU.band.value = atRoom; lensU.near.value = n; lensU.far.value = f;
     st.pulse *= Math.exp(-dt * 2.2); lensU.throb.value = st.cue * st.pulse;
     eyeAt.x = ex; eyeAt.y = ey;
+    if (cams.far) { const dw = cams.wide.pos.distanceTo(eye); paintU.farK.value = THREE.MathUtils.smoothstep(d, dw * 1.02, dw * 1.4); }
     paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
     animate(dt);
     lensU.atRoom.value = atRoom; lensU.focusZ.value = zc; lensU.macro.value = 1 - THREE.MathUtils.smoothstep(d, .25, 1.6);
