@@ -755,6 +755,7 @@ export function createBay(canvas) {
   };
   // Only the still shore, rocks and sky come from the sharp plate; every open
   // water pixel remains the live moving mesh. The focus pass follows it.
+  const plateMoon = new THREE.Vector2(-1, -1);
   const plate = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, scenery: { value: null }, stillMask: { value: null }, depthMap: { value: null }, shoreMap: { value: null }, shoreReady: { value: 0 }, surfTime: { value: 0 }, sceneCam: { value: new THREE.Vector2() }, zoom: { value: 1 }, aspect: { value: 1.777 } },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -844,6 +845,10 @@ export function createBay(canvas) {
     plate.uniforms.stillMask.value = stillMask;
     plate.uniforms.depthMap.value = depthMap;
     focus.uniforms.photoDepth.value = depthMap;
+    // where the moon is in the photo: the brightest spot in its upper third (uv, y up)
+    try { const img = scenery.image, w = 160, h = Math.round(160 * img.height / img.width), c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h); const d = x.getImageData(0, 0, w, Math.round(h / 3)).data; let best = -1;
+      for (let i = 0; i < d.length / 4; i++) { const l = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; if (l > best) { best = l; plateMoon.set(((i % w) + .5) / w, 1 - (Math.floor(i / w) + .5) / h); } } } catch (e) {}
     plateReady = true;
   }).catch(e => console.warn('Zoom-out scenery unavailable', e));
   plateLoader.loadAsync('models/web/zoomout_a_shore.png').then(shoreMap => {
@@ -1081,7 +1086,10 @@ export function createBay(canvas) {
   // the things the pointer can wake: the buoy (rocks), the moon, the box on the floor
   const hoverSpots = () => ({
     buoy: buoy && camera.position.y > 0 ? toPx(buoy.position.clone().add(new THREE.Vector3(0, 1.6, 0))) : null,
-    moon: camera.position.y > 0 ? toPx(camera.position.clone().add(moonDir.clone().multiplyScalar(400))) : null,
+    // the moon as the photo shows it, where the photo is on screen (scaled by the zoom, slid by the pointer's shift)
+    moon: plate.enabled && plateMoon.x >= 0 ? (() => { const sc = mix(1, 3.1, smooth(0, 1, plate.uniforms.zoom.value)), cam = plate.uniforms.sceneCam.value;
+      const u = (plateMoon.x + cam.x * .12 - .5) * sc + .5, v = (plateMoon.y + cam.y * .12 - .5) * sc + .5;
+      return u < 0 || u > 1 || v < 0 || v > 1 ? null : { x: u * W, y: (1 - v) * H }; })() : null,
     box: box && camera.position.y < 0 ? toPx(box.getWorldPosition(new THREE.Vector3())) : null,
     scale: H / (2 * Math.tan(camera.fov * Math.PI / 360)) });
   const rockBuoy = () => { if (buoyRock < .3) buoyRockT = time; buoyRock = 1; };
