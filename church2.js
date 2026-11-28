@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b99';
 
 const BASE = 'models/web/church2/';
 const SHIFT_ROOM = .045;   // the pointer's shift, as a share of the view kept free round it (about 2% of the frame)
@@ -294,30 +295,30 @@ export function createChurch(canvas, { onEvent } = {}) {
   // the frame: the scene with its depth, then the lens (the focus and the miniature's band) and the cue's glow, in one pass
   const rt = new THREE.WebGLRenderTarget(1, 1); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
   const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(1, 1) },
-    near: { value: 1 }, far: { value: 600 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, blurPx: { value: 10 }, macro: { value: 0 },
+    near: { value: 1 }, far: { value: 600 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, blurPx: { value: 10 }, macro: { value: 0 }, fzTex: { value: null }, dof: { value: .2 }, ...lensUniforms(),
     cuePx: { value: new THREE.Vector3() }, throb: { value: 0 }, dark: { value: 0 }, amount: { value: 1 }, dash: { value: 0 }, streak: { value: new THREE.Vector2() },
     birds: { value: Array.from({ length: FLOCK }, () => new THREE.Vector4()) }, puff: { value: new THREE.Vector4() }, puff2: { value: new THREE.Vector4() }, puffT: { value: new THREE.Vector2() }, lamp: { value: new THREE.Vector4() }, curtain: { value: -1 } };
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tColor, tDepth; uniform vec2 res, focusUv; uniform vec3 cuePx; uniform float near, far, band, blurPx, macro, throb, dark, amount, dash; uniform vec2 streak; uniform vec4 birds[${FLOCK}]; uniform vec4 puff, puff2, lamp; uniform vec2 puffT; uniform float curtain; varying vec2 vUv;
+      uniform sampler2D tColor, tDepth, fzTex; uniform vec2 res, focusUv; uniform vec3 cuePx; uniform float dof, near, far, band, blurPx, macro, throb, dark, amount, dash; uniform vec2 streak; uniform vec4 birds[${FLOCK}]; uniform vec4 puff, puff2, lamp; uniform vec2 puffT; uniform float curtain; varying vec2 vUv;
       float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float a = .5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnz(p); p = p * 2.1 + 3.7; a *= .5; } return s; }
       float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
-      float viewZ(vec2 p) { return -perspectiveDepthToViewZ(texture2D(tDepth, p).x, near, far); }
+      float viewZ(vec2 p) { float d = texture2D(tDepth, p).x; return d >= 1.0 ? far : -perspectiveDepthToViewZ(d, near, far); }
+      ${LENS_GLSL}
       void main() {
-        float z = viewZ(vUv), fz = viewZ(focusUv);
-        float blur = max(smoothstep(.02, .5, abs(z - fz) / fz), smoothstep(.07, .34, abs(vUv.y - focusUv.y)) * band);
+        // the lens: soft by how far in front of or behind the distance in focus a thing is, in 3D (never by its height
+        // on the screen); close in (macro) the depth of field narrows further
+        float z = lensDepth(tDepth, vUv), fz = texture2D(fzTex, vec2(.5)).x, dofNow = dof * mix(1.0, .45, macro);
+        float blur = lensCoc(z, fz, dofNow);
         float mag = texture2D(tColor, vUv).a * 8.0;
         blur = max(blur, smoothstep(1.7, 3.2, mag) * .85);       // where the painting is magnified past about twice
-        blur = max(blur, macro * smoothstep(.0, .6, abs(z - fz) / fz));
         blur *= amount;
         vec2 px = 1.0 / res * blur * blurPx;
         float turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-        vec3 soft = vec3(0.0);
-        for (int i = 0; i < 32; i++) { float a = float(i) * 2.39996323 + turn, r = sqrt((float(i) + .5) / 32.0); soft += texture2D(tColor, vUv + px * r * vec2(cos(a), sin(a))).rgb; }
-        vec3 col = mix(texture2D(tColor, vUv).rgb, soft / 32.0, min(1.0, blur * 1.5));
+        vec3 col = blur < .02 ? texture2D(tColor, vUv).rgb : lensGather(tColor, tDepth, vUv, min(1.0, blur), px, fz, dofNow, turn);
         // the dash: everything deep in the blur and smeared along the rush, the blades streaking past
         if (dash > 0.0) { vec3 acc = vec3(0.0); for (int i = 0; i < 20; i++) { float f = float(i) / 19.0 - .5; vec2 o = streak * f + px * 1.8 * vec2(cos(turn + f * 9.0), sin(turn + f * 9.0));
             acc += texture2D(tColor, vUv + o).rgb; } col = mix(col, acc / 20.0, dash); }
@@ -347,6 +348,7 @@ export function createChurch(canvas, { onEvent } = {}) {
           col += vec3(1.0, .62, .32) * throb * .55 * exp(-d * d / (gr * gr)); }
         gl_FragColor = vec4(col * (1.0 - dark), 1.0);
       }` }));
+  const focusT = makeFocus(renderer);
   const post = new THREE.Scene(); post.add(lens); const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   const windowFor = () => {
@@ -417,6 +419,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     if (cp) { const c = toScreen(cp); cueAt.x = c.x; cueAt.y = c.y; lensU.cuePx.value.set(c.x * pr, c.y * pr, (st.cue === 2 ? 60 : 26) * pr * Math.min(W, H) / 900); }
     lensU.throb.value = st.cueK * st.pulse; lensU.amount.value = ease(st.settle); lensU.dark.value = ease((st.enter - .45) / .5);
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    focusT.update(rt.depthTexture, focusAt, camera, dt, 5); lensU.fzTex.value = focusT.texture.value; setLensCamera(lensU, camera); lensU.lensFar.value = f * 2;
     renderer.setRenderTarget(null); renderer.render(post, flat);
   };
 
@@ -489,7 +492,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     roomMat.dispose(); lens.geometry.dispose(); lens.material.dispose(); if (paintU.paint.value) paintU.paint.value.dispose();
-    if (blades) { blades.geometry.dispose(); blades.material.dispose(); } depthRT.dispose(); gapRT.dispose(); celRT.dispose(); midRT.dispose(); mid2RT.dispose(); for (const k of ['gapPaint', 'celPaint', 'midPaint', 'mid2Paint']) if (paintU[k].value) paintU[k].value.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    if (blades) { blades.geometry.dispose(); blades.material.dispose(); } depthRT.dispose(); gapRT.dispose(); celRT.dispose(); midRT.dispose(); mid2RT.dispose(); for (const k of ['gapPaint', 'celPaint', 'midPaint', 'mid2Paint']) if (paintU[k].value) paintU[k].value.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
   const api = { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }), route, along, scene, cams: () => cams, midCameraJSON, mid2CameraJSON };
   return api;

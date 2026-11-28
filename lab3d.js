@@ -12,6 +12,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b99';
+import { makeDust } from './dust.js?v=b99';
 
 let OPEN_ANGLE = .72;
 // the church in the stone, at rest: covering the screen a little larger than it (CHURCH_ZOOM), shifted by the pointer at
@@ -27,6 +29,8 @@ export const churchFrame = (W, H, iw, ih) => {
 // the diorama camera: from the south-west, high and far, looking down at the worktable with the windows up to the left and
 // the photon bench behind; a long lens for the miniature look
 const VIEW = { dir: new THREE.Vector3(-Math.sin(.66) * Math.cos(.7), Math.sin(.7), Math.cos(.66) * Math.cos(.7)), target: new THREE.Vector3(.05, .76, .7), width: 8.2, fov: 14 };
+// the miniature's depth of field in the lab, as a share of the distance in focus (lens.js)
+const LAB_DOF = .15;
 export function createLab(canvas, opts = {}) {
   // for tuning: ?view=yaw,pitch,width[,x,y,z] (degrees, degrees, metres, and the point looked at)
   if (opts.view) { const [yw, pt, wd] = opts.view.split(',').map(Number); VIEW.dir.set(Math.sin(yw * Math.PI / 180) * Math.cos(pt * Math.PI / 180), Math.sin(pt * Math.PI / 180), Math.cos(yw * Math.PI / 180) * Math.cos(pt * Math.PI / 180)); if (wd) VIEW.width = wd; const t = opts.view.split(',').map(Number); if (t.length >= 6) VIEW.target.set(t[3], t[4], t[5]); }
@@ -295,6 +299,9 @@ export function createLab(canvas, opts = {}) {
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   // the room's depth, copied as it is drawn, for the projection pass at the very end (a later pass clears the depth buffer)
+  const focusT = makeFocus(renderer);
+  // the dust in the air, its own layer over the room (dust.js)
+  const dust = makeDust(renderer, { count: mobile ? 1200 : 2600 });
   const depthCopyRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const depthCopy = new ShaderPass({ uniforms: { tDepth: { value: null } },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -308,11 +315,13 @@ export function createLab(canvas, opts = {}) {
       pA: { value: null }, dA: { value: null }, vpA: { value: new THREE.Matrix4() }, vA: { value: new THREE.Matrix4() }, rA: { value: new THREE.Vector2(1, 30) }, wA: { value: 0 },
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
-      tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 } },
+      tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
+      fzTex: { value: null }, useT: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tBox, tBoxUv, pAb, pBb; uniform float lbA, lbB;
+      uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
+      ${LENS_GLSL}
       float farAway;   // 1 where the live view sees nothing of the room
       float blurAt;   // the miniature's softness here, in pixels on screen, used when sampling the painting
       // how much of a painting lands here: inside its frame, and the surface is the one its camera saw
@@ -341,8 +350,10 @@ export function createLab(canvas, opts = {}) {
       void main() {
         vec3 base = texture2D(tDiffuse, vUv).rgb; float dz = texture2D(tDepth, vUv).x;
         farAway = dz >= .99999 ? 1.0 : 0.0; if (farAway > .5) dz = .9999;
-        float here = -perspectiveDepthToViewZ(dz, near, far), pointed = -perspectiveDepthToViewZ(texture2D(tDepth, focusUv).x, near, far);
-        blurAt = max(smoothstep(.012, .07, abs(here - pointed) / pointed) * .9, smoothstep(.07, .34, abs(vUv.y - focusUv.y)) * band) * amount * 6.0 * min(1.0, min(resolution.x, resolution.y) / 800.0);   // gentler than the room's own: the painting is already soft where it should be
+        // the miniature's lens in 3D (lens.js): the upright plane in focus square to the camera's heading, so a thing is
+        // sharp or soft by where it stands in the room, never by its height on the screen
+        float fd = useT > .5 ? texture2D(fzTex, vec2(.5)).x : lensFocusAt(tDepth, focusUv);
+        blurAt = lensCoc(lensDepth(tDepth, vUv), fd, dof) * amount * 6.0 * min(1.0, min(resolution.x, resolution.y) / 800.0);   // gentler than the room's own: the painting is already soft where it should be
         vec4 vpos = invProj * vec4(vUv * 2.0 - 1.0, dz * 2.0 - 1.0, 1.0); vpos /= vpos.w; vec3 w = (camWorld * vpos).xyz;
         vec4 a = wA > 0.0 ? lay(w, pA, dA, vpA, vA, rA) : vec4(0.0), b = wB > 0.0 ? lay(w, pB, dB, vpB, vB, rB) : vec4(0.0);
         // the live box, where a plate has none: the painting gives way to it (its mask softened by a pixel, as the frame is)
@@ -524,15 +535,14 @@ export function createLab(canvas, opts = {}) {
     u['p' + slot].value = key.tex; u['d' + slot].value = key.depth.texture; u['vp' + slot].value.copy(key.vp); u['v' + slot].value.copy(key.cam.matrixWorldInverse); u['r' + slot].value.set(key.range[0], key.range[1]); };
   const focus = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, focusUv: { value: new THREE.Vector2(.5, .5) }, resolution: { value: new THREE.Vector2(1, 1) },
-      near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, band: { value: 1 } },
+      near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, band: { value: 1 }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tDiffuse, tDepth; uniform vec2 focusUv, resolution; uniform float near, far, amount, band; varying vec2 vUv;
-      float viewZ(vec2 p) { return -perspectiveDepthToViewZ(texture2D(tDepth, p).x, near, far); }
+      uniform sampler2D tDiffuse, tDepth; uniform vec2 focusUv, resolution; uniform float near, far, amount, band, dof; varying vec2 vUv;
+      ${LENS_GLSL}
       void main() {
-        float here = viewZ(vUv), pointed = viewZ(focusUv);
-        // how far in front of or behind the point in focus, as a share of the distance, plus the miniature's band
-        float blur = max(smoothstep(.012, .07, abs(here - pointed) / pointed) * .9, smoothstep(.07, .34, abs(vUv.y - focusUv.y)) * band) * amount;
+        // how far in front of or behind the upright plane in focus a thing stands in the room (lens.js)
+        float blur = lensCoc(lensDepth(tDepth, vUv), lensFocusAt(tDepth, focusUv), dof) * amount;
         vec2 px = vec2(1.0) / resolution * blur * 12.0 * min(1.0, min(resolution.x, resolution.y) / 800.0);   // a small screen shows less room per pixel: less blur
         float turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
         vec3 soft = vec3(0.0);
@@ -699,6 +709,7 @@ export function createLab(canvas, opts = {}) {
     framedP = null;
     camera.updateMatrixWorld();
     focus.uniforms.near.value = camera.near; focus.uniforms.far.value = camera.far;
+    setLensCamera(focus.uniforms, camera); setLensCamera(proj.uniforms, camera); focus.uniforms.lensFar.value = proj.uniforms.lensFar.value = camera.far * 2;
     // the focus racks to where the pointer rests, or to the box when it is left alone; on the move in, to the stone
     const boxQ = stone ? toScreen(stone.position) : { x: W / 2, y: H / 2 };
     const onStone = st.dive > 0 && !heldFocus;
@@ -709,7 +720,7 @@ export function createLab(canvas, opts = {}) {
     focus.uniforms.band.value = proj.uniforms.band.value = 1 - THREE.MathUtils.smoothstep(st.dive, .45, .85);
 
     // the box opens; the stone wakes, lifts to hang above it and turns; the room comes up red
-    const o = st.open, glowK = o * (.78 + .32 * st.pulse + .04 * Math.sin(time * 1.3)) + st.flash * .9;
+    const o = st.open, glowK = o * (.78 + .32 * st.pulse + .04 * Math.sin(time * 1.3)) + st.flash * .9; glowNow = glowK;
     st.flash *= Math.exp(-dt * 9); st.pulse *= Math.exp(-dt * 2.6);
     for (const h of hinges) h.o.quaternion.copy(h.base).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), o * OPEN_ANGLE));
     if (stone) {
@@ -773,10 +784,19 @@ export function createLab(canvas, opts = {}) {
       // its shader is made on the first frame of the room, not on the beat it first shows
       if (!tripWarm && proj.enabled && trip.uniforms.church.value) { tripWarm = true; trip.enabled = true; }
       if (trip.enabled) tripUniforms(dt);
+      // the distance in focus, eased across edges, from the last frame's depth (resting on the paintings)
+      if (proj.enabled) { if (trackN++ < 3) focusT.snap(); focusT.update(depthCopyRT.texture, proj.uniforms.focusUv.value, camera, dt, 5); proj.uniforms.fzTex.value = focusT.texture.value; proj.uniforms.useT.value = 1; }
+      else { proj.uniforms.useT.value = 0; trackN = 0; }
       composer.render(dt);
+      // the dust over it, lit by the moon, the lamp and the stone, gone as the view goes into the stone
+      if (proj.enabled && trackN > 2) { const du = dust.uniforms;
+        du.bulb.value.copy(lampSpot.position); du.lampDir.value.copy(lampSpot.target.position).sub(lampSpot.position).normalize();
+        du.lamp.value = 1 - st.lamp; du.red.value = glowNow; if (glowAt) glowAt.getWorldPosition(du.stonePos.value);
+        du.amount.value = (1 - THREE.MathUtils.smoothstep(st.dive, .15, .5)) * (capture.sharp ? 0 : 1);
+        dust.render(camera, depthCopyRT.texture, focusT.texture.value, dt); }
     }
   };
-  let tripWarm = false;
+  let tripWarm = false, trackN = 0, glowNow = 0;
   const tripUniforms = dt => {
     if (st.trip > 0) tripTime += dt;
     const u = trip.uniforms, pr = renderer.getPixelRatio();
@@ -808,7 +828,7 @@ export function createLab(canvas, opts = {}) {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
     for (const k of ['church', 'plain']) if (trip.uniforms[k].value) trip.uniforms[k].value.dispose(); black.dispose(); trip.dispose();
     haloTex.dispose(); halo.material.dispose(); beam.geometry.dispose(); beamMat.dispose(); photonSprites.forEach(sp => sp.material.dispose()); if (scene.environment) scene.environment.dispose();
-    rt.dispose(); depthCopyRT.dispose(); boxRT.dispose(); boxUvRT.dispose(); boxMaskMat.dispose(); stoneMaskMat.dispose(); boxUvMat.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    rt.dispose(); focusT.dispose(); dust.dispose(); depthCopyRT.dispose(); boxRT.dispose(); boxUvRT.dispose(); boxMaskMat.dispose(); stoneMaskMat.dispose(); boxUvMat.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
   // for the projection test: frames with no blur, and the depth seen from the same camera
   const capture = { sharp: false, depth: null, noStone: false };

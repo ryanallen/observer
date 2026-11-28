@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b99';
 
 const BASE = 'models/web/study2/';
 // what the pointer can wake in the study: each does its little thing and settles back exactly as painted. a: 0 to 1
@@ -227,27 +228,32 @@ export function createStudy(canvas, { onEvent } = {}) {
   // the frame: the room drawn with its depth, then the lens (the focus and the miniature's band) and the glass, in one pass
   const rt = new THREE.WebGLRenderTarget(1, 1); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
   const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, church: { value: null }, res: { value: new THREE.Vector2(1, 1) },
-    near: { value: .01 }, far: { value: 60 }, focusZ: { value: 1 }, atRoom: { value: 0 }, macro: { value: 0 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 0 }, blurPx: { value: 10 },
+    near: { value: .01 }, far: { value: 60 }, focusZ: { value: 1 }, atRoom: { value: 0 }, macro: { value: 0 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 0 }, blurPx: { value: 10 }, fzTex: { value: null }, dof: { value: .45 }, ...lensUniforms(),
     eyePx: { value: new THREE.Vector3(0, 0, 1) }, csize: { value: new THREE.Vector2(1, 1) }, csc: { value: 1 }, cmid: { value: new THREE.Vector2() }, cshift: { value: new THREE.Vector2() }, churchA: { value: 1 }, throb: { value: 0 }, warp: { value: 0 } };
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tColor, tDepth, church; uniform vec2 res, focusUv, csize, cmid, cshift; uniform vec3 eyePx; uniform float throb, warp, near, far, focusZ, atRoom, macro, band, blurPx, csc, churchA; varying vec2 vUv;
+      uniform sampler2D tColor, tDepth, church, fzTex; uniform float dof; uniform vec2 res, focusUv, csize, cmid, cshift; uniform vec3 eyePx; uniform float throb, warp, near, far, focusZ, atRoom, macro, band, blurPx, csc, churchA; varying vec2 vUv;
       float viewZ(vec2 p) { return -perspectiveDepthToViewZ(texture2D(tDepth, p).x, near, far); }
+      ${LENS_GLSL}
       void main() {
         float z = viewZ(vUv), fz = mix(focusZ, viewZ(focusUv), atRoom);
-        // out of focus by how far in front of or behind the focus, as a share of it (so up close the room is a deep blur),
-        // and on the diorama by the miniature's band across the screen
-        float blur = max(smoothstep(.02, .5, abs(z - fz) / fz), smoothstep(.07, .34, abs(vUv.y - focusUv.y)) * band);
+        // coming out of the glasses: out of focus by how far in front of or behind the eyepiece, as a share of it (so up
+        // close the room is a deep blur); on the diorama, the miniature's lens in 3D (lens.js): the upright plane in focus
+        // square to the camera's heading, everything as far along the ground as the point pointed at sharp top to bottom
+        float fd = texture2D(fzTex, vec2(.5)).x;
+        float blur = mix(smoothstep(.02, .5, abs(z - fz) / fz), lensCoc(lensDepth(tDepth, vUv), fd, dof), atRoom);
         // close to the glasses, everything but the glasses is deep in the blur (the painting is far too magnified there)
         float ga = texture2D(tColor, vUv).a, glasses = step(.97, ga), mag = ga * 8.0;
         blur = max(blur, macro * (1.0 - glasses));
         blur = max(blur, smoothstep(1.7, 3.2, mag) * (1.0 - glasses) * .85);
         vec2 px = 1.0 / res * blur * blurPx;
         float turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-        vec3 soft = vec3(0.0);
-        for (int i = 0; i < 32; i++) { float a = float(i) * 2.39996323 + turn, r = sqrt((float(i) + .5) / 32.0); soft += texture2D(tColor, vUv + px * r * vec2(cos(a), sin(a))).rgb; }
-        vec3 col = mix(texture2D(tColor, vUv).rgb, soft / 32.0, min(1.0, blur * 1.5));
+        vec3 col;
+        if (atRoom > .5) col = blur < .02 ? texture2D(tColor, vUv).rgb : lensGather(tColor, tDepth, vUv, min(1.0, blur), px, fd, dof, turn);
+        else { vec3 soft = vec3(0.0);
+          for (int i = 0; i < 32; i++) { float a = float(i) * 2.39996323 + turn, r = sqrt((float(i) + .5) / 32.0); soft += texture2D(tColor, vUv + px * r * vec2(cos(a), sin(a))).rgb; }
+          col = mix(texture2D(tColor, vUv).rgb, soft / 32.0, min(1.0, blur * 1.5)); }
         // the eyepiece's glass: the church in it, as the page held it, growing smaller with the glass
         vec2 p = vec2(vUv.x * res.x, (1.0 - vUv.y) * res.y);
         float R = eyePx.z * (1.0 + 4.0 * warp * warp);
@@ -269,6 +275,7 @@ export function createStudy(canvas, { onEvent } = {}) {
         if (throb > 0.0) { float gr = min(max(eyePx.z * 6.0, 34.0), 160.0) * (1.0 + .25 * throb); col += vec3(1.0, .62, .32) * throb * .9 * exp(-d * d / (gr * gr)); }
         gl_FragColor = vec4(col, 1.0);
       }` }));
+  const focusT = makeFocus(renderer);
   const post = new THREE.Scene(); post.add(lens); const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   // the move ends past the painting's own camera, the same straight line on out, until the whole room is a miniature in
@@ -382,6 +389,7 @@ export function createStudy(canvas, { onEvent } = {}) {
     // up close the blur is a macro lens's: far wider, so the painting behind the glasses is only colour and light
     lensU.blurPx.value = 14 * Math.min(W, H) / 800 * pr * (1 + 4 * (1 - THREE.MathUtils.smoothstep(d, .08, 1.2)));
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    focusT.update(rt.depthTexture, lensU.focusUv.value, camera, dt, 5); lensU.fzTex.value = focusT.texture.value; setLensCamera(lensU, camera); lensU.lensFar.value = f * 2;
     renderer.setRenderTarget(null); renderer.render(post, flat);
   };
 
@@ -465,7 +473,7 @@ export function createStudy(canvas, { onEvent } = {}) {
     if (scene.environment) scene.environment.dispose();
     roomMat.dispose(); glassesMat.dispose(); lens.geometry.dispose(); lens.material.dispose();
     if (paintU.paint.value) paintU.paint.value.dispose(); if (church) church.dispose();
-    wideDepthRT.dispose(); farDepthRT.dispose(); if (paintU.farPaint.value) paintU.farPaint.value.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    wideDepthRT.dispose(); farDepthRT.dispose(); if (paintU.farPaint.value) paintU.farPaint.value.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
   return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), get eye() { return eye; } };
 }
