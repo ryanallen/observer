@@ -712,7 +712,8 @@ export function createLab(canvas, opts = {}) {
     setLensCamera(focus.uniforms, camera); setLensCamera(proj.uniforms, camera); focus.uniforms.lensFar.value = proj.uniforms.lensFar.value = camera.far * 2;
     // the focus racks to where the pointer rests, or to the box when it is left alone; on the move in, to the stone
     const boxQ = stone ? toScreen(stone.position) : { x: W / 2, y: H / 2 };
-    const onStone = st.dive > 0 && !heldFocus;
+    // once the box opens the lens stays on it (the owner), wherever the pointer goes
+    const onStone = (st.open > 0 || st.dive > 0) && !heldFocus;
     const fx = onStone ? boxQ.x / W : heldFocus ? heldFocus.x : pointerActive ? (look.x + 1) * .5 : boxQ.x / W, fy = onStone ? 1 - boxQ.y / H : heldFocus ? heldFocus.y : pointerActive ? (1 - look.y) * .5 : 1 - boxQ.y / H;
     focusAt.x += (fx - focusAt.x) * (1 - Math.exp(-dt * 8)); focusAt.y += (fy - focusAt.y) * (1 - Math.exp(-dt * 8));
     focus.uniforms.focusUv.value.copy(focusAt); focus.uniforms.amount.value = capture.sharp ? 0 : 1;
@@ -758,7 +759,7 @@ export function createLab(canvas, opts = {}) {
       depthCopy.uniforms.tDepth.value = composer.readBuffer.depthTexture; proj.uniforms.tDepth.value = depthCopyRT.texture; proj.uniforms.invProj.value.copy(camera.projectionMatrixInverse); proj.uniforms.camWorld.value.copy(camera.matrixWorld);
       for (const k of ['near', 'far', 'amount']) proj.uniforms[k].value = focus.uniforms[k].value; proj.uniforms.focusUv.value.copy(focus.uniforms.focusUv.value); proj.uniforms.resolution.value.copy(focus.uniforms.resolution.value);
       // which painting each beat rests on: lamp-lit, then the lamp off and the box open (through the firing and the move in)
-      const want = [['a', 1 - st.lamp], ['open', st.lamp]].filter(([k, w]) => w > 0 && keys[k] && keys[k].tex).sort((x, y) => y[1] - x[1]);
+      const want = [['a', 1 - st.open], ['open', st.open]].filter(([k, w]) => w > 0 && keys[k] && keys[k].tex).sort((x, y) => y[1] - x[1]);
       setSlot('A', want[0] && keys[want[0][0]], want[0] ? want[0][1] : 0); setSlot('B', want[1] && keys[want[1][0]], want[1] ? want[1][1] : 0);
       // close in, the paintings (made for the far view) would show their pixels and the seams of their depth: the room
       // behind the stone becomes the live room, soft out of focus
@@ -814,7 +815,11 @@ export function createLab(canvas, opts = {}) {
   // the page's helpers
   const stoneScreen = () => stone ? toScreen(v3.copy(stone.position)) : { x: W / 2, y: H / 2 };
   const screen = () => glowAt ? toScreen(glowAt.getWorldPosition(new THREE.Vector3())) : stoneScreen();
-  const nodeScreen = name => nodes[name] ? toScreen(nodes[name].getWorldPosition(new THREE.Vector3())) : null;
+  // a node on screen: the middle of what it holds, or its own place; a node that holds nothing and sits at the room's
+  // origin (a name kept in a merged room with no place of its own) has no place on screen
+  const nodeScreen = name => { const n = nodes[name]; if (!n) return null;
+    const bb = new THREE.Box3().setFromObject(n), p = bb.isEmpty() ? n.getWorldPosition(new THREE.Vector3()) : bb.getCenter(new THREE.Vector3());
+    return bb.isEmpty() && p.lengthSq() < 1e-6 ? null : toScreen(p); };
   const stonePx = () => { if (!stone) return 22; const a = toScreen(stone.position), b = toScreen(stone.position.clone().add(new THREE.Vector3(0, .1, 0))); return Math.abs(a.y - b.y) * .75; };
   const setPointer = (x, y) => { pointerActive = true; look.x = x; look.y = y; };
   const holdFocus = (x, y) => { heldFocus = x == null ? null : { x, y }; };
