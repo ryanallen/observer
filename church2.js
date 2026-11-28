@@ -75,10 +75,24 @@ export function createChurch(canvas, { onEvent } = {}) {
   // the painting, laid on the clay from its camera; where that camera did not see a surface, the painting round it, softly
   const wideVP = new THREE.Matrix4(), depthRT = new THREE.WebGLRenderTarget(2048, 1152);
   depthRT.depthTexture = new THREE.DepthTexture(2048, 1152); depthRT.depthTexture.type = THREE.UnsignedIntType;
-  const paintU = { paint: { value: null }, wideDepth: { value: depthRT.depthTexture }, wideVP: { value: wideVP }, widePos: { value: new THREE.Vector3() }, magK: { value: 1 } };
+  const mkDepth = () => { const r = new THREE.WebGLRenderTarget(2048, 1152); r.depthTexture = new THREE.DepthTexture(2048, 1152); r.depthTexture.type = THREE.UnsignedIntType; return r; };
+  const gapRT = mkDepth(), celRT = mkDepth(), midRT = mkDepth();
+  const paintU = { paint: { value: null }, wideDepth: { value: depthRT.depthTexture }, wideVP: { value: wideVP }, widePos: { value: new THREE.Vector3() }, magK: { value: 1 },
+    // the close paintings at the two stops of the way in: the gap and the cellar window (laid only near them)
+    gapPaint: { value: null }, gapDepth: { value: gapRT.depthTexture }, gapVP: { value: new THREE.Matrix4() }, gapW: { value: 0 },
+    celPaint: { value: null }, celDepth: { value: celRT.depthTexture }, celVP: { value: new THREE.Matrix4() }, celW: { value: 0 },
+    midPaint: { value: null }, midDepth: { value: midRT.depthTexture }, midVP: { value: new THREE.Matrix4() }, midW: { value: 0 },
+    gapPos: { value: new THREE.Vector3() }, celPos: { value: new THREE.Vector3() }, midPos: { value: new THREE.Vector3() }, magC: { value: 1 } };
   const roomMat = new THREE.ShaderMaterial({ uniforms: paintU,
     vertexShader: `attribute vec3 rest; varying vec3 vW, vN, vR; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vR = rest; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D paint, wideDepth; uniform mat4 wideVP; uniform vec3 widePos; uniform float magK; varying vec3 vW, vN, vR;
+    fragmentShader: `uniform sampler2D paint, wideDepth, gapPaint, gapDepth, celPaint, celDepth, midPaint, midDepth; uniform mat4 wideVP, gapVP, celVP, midVP; uniform vec3 widePos, gapPos, celPos, midPos; uniform float magK, magC, gapW, celW, midW; varying vec3 vW, vN, vR;
+      // a close painting here: its colour, and how much of it lands (inside its frame, on the surface its camera saw), feathered at its edge
+      vec4 layClose(sampler2D p, sampler2D d, mat4 vp) {
+        vec4 c = vp * vec4(vR, 1.0); if (c.w <= 0.0) return vec4(0.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5;
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+        vec2 e = min(uv, 1.0 - uv); float k = smoothstep(0.0, .14, min(e.x, e.y)) * step(n.z * .5 + .5, texture2D(d, uv).r + .0005);
+        return vec4(texture2D(p, uv).rgb, k);
+      }
       void main() {
         vec4 c = wideVP * vec4(vR, 1.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5; float z = n.z * .5 + .5;
         // how many screen pixels each of the painting's pixels covers here (alpha, eighths), so the lens keeps it soft
@@ -87,7 +101,14 @@ export function createChurch(canvas, { onEvent } = {}) {
         float seen = inside * step(z, texture2D(wideDepth, uv).r + .00015);
         vec3 near = vec3(.05, .035, .03);
         if (inside > .5) { near = vec3(0.0); for (int i = 0; i < 8; i++) { float an = float(i) * .785398; near += texture2D(paint, clamp(uv + vec2(cos(an), sin(an) * 1.78) * .01, .001, .999)).rgb; } near *= .1; }
-        gl_FragColor = vec4(mix(near, texture2D(paint, uv).rgb, seen), min(.95, mag / 8.0));
+        vec3 col = mix(near, texture2D(paint, uv).rgb, seen);
+        // each close painting over it, the sharper ones last; the magnification carried is that of what shows, so the lens
+        // softens any painting seen past about twice its own size
+        float dv = max(distance(vW, cameraPosition), 1e-4);
+        if (midW > 0.0) { vec4 g = layClose(midPaint, midDepth, midVP); float k = g.a * midW; col = mix(col, g.rgb, k); mag = mix(mag, distance(vR, midPos) / dv * magC, k); }
+        if (gapW > 0.0) { vec4 g = layClose(gapPaint, gapDepth, gapVP); float k = g.a * gapW; col = mix(col, g.rgb, k); mag = mix(mag, distance(vR, gapPos) / dv * magC, k); }
+        if (celW > 0.0) { vec4 g = layClose(celPaint, celDepth, celVP); float k = g.a * celW; col = mix(col, g.rgb, k); mag = mix(mag, distance(vR, celPos) / dv * magC, k); }
+        gl_FragColor = vec4(col, min(.95, mag / 8.0));
       }` });
 
   let cams = null; const marks = {};
@@ -97,7 +118,11 @@ export function createChurch(canvas, { onEvent } = {}) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const json = u => fetch(u).then(r => r.json());
   const tex = u => new THREE.TextureLoader().loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
-  const ready = Promise.all([loader.loadAsync(BASE + 'church.glb'), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp')]).then(([g, wj, paint]) => {
+  const ready = Promise.all([loader.loadAsync(BASE + 'church.glb'), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), json(BASE + 'gap_camera.json').catch(() => null), json(BASE + 'cellar_camera.json').catch(() => null),
+    tex(BASE + 'gap_paint.webp').catch(() => null), tex(BASE + 'cellar_paint.webp').catch(() => null),
+    json(BASE + 'mid_camera.json').catch(() => null), tex(BASE + 'mid_paint.webp').catch(() => null)]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp]) => {
+    if (mj) stopCams.mid = new THREE.Vector3().fromArray(mj.position);
+    if (gj) stopCams.gap = new THREE.Vector3().fromArray(gj.position); if (cj) stopCams.cellar = new THREE.Vector3().fromArray(cj.position);
     paintU.paint.value = paint;
     const room = g.scene; room.updateMatrixWorld(true);
     for (const n of ['fence_gap', 'cellar_window_open']) { const o = room.getObjectByName(n); if (o) marks[n] = o.getWorldPosition(new THREE.Vector3()); }
@@ -144,32 +169,68 @@ export function createChurch(canvas, { onEvent } = {}) {
       ray.setFromCamera(new THREE.Vector2(x / wj.width * 2 - 1, 1 - y / wj.height * 2), dc);
       const hit = ray.intersectObject(mesh, false)[0]; spots[k] = hit ? hit.point : null;
     }
+    // the close paintings and what their cameras saw
+    const lay = (j, tx, U, RT) => {
+      const P = new THREE.Matrix4().fromArray(j.projectionMatrix), pos = new THREE.Vector3().fromArray(j.position), q = new THREE.Quaternion().fromArray(j.quaternion);
+      const v = new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, 1, 1)).invert(); paintU[U + 'VP'].value.multiplyMatrices(P, v); paintU[U + 'Paint'].value = tx; paintU[U + 'Pos'].value.copy(pos);
+      const c = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = false; c.matrixWorld.compose(pos, q, new THREE.Vector3(1, 1, 1)); c.matrixWorldInverse.copy(v); c.projectionMatrix.copy(P); c.projectionMatrixInverse.copy(P).invert();
+      renderer.setRenderTarget(RT); renderer.render(scene, c); renderer.setRenderTarget(null); };
+    if (gj && gp) lay(gj, gp, 'gap', gapRT);
+    if (cj && cp) lay(cj, cp, 'cel', celRT);
+    if (mj && mp) lay(mj, mp, 'mid', midRT);
+    api.hasClose = !!(gj && gp && cj && cp && mj && mp);
     buildPath(); resize();
   });
 
-  // the way in, as points looked at on the ground: the gap, just through it, the top of the rubble, along the weeds, the
-  // cellar window; the camera keeps its turn and stands back from the point it looks at along its own line of sight
-  const route = { pts: [], d0: 290, curve: null };
+  // the way in: the camera keeps its turn the whole way. It comes straight in from the diorama to 17's gap camera (the gap
+  // mid-frame, about 7 m back), then on past the gap, up over the rubble and along the weeds to 17's cellar camera (the open
+  // window mid-frame); in through the window it goes on along its line of sight and down into the cellar
+  const route = { curve: null };
+  const stopCams = {};
   function buildPath() {
-    const gap = marks.fence_gap || new THREE.Vector3(7.22, 1.35, -22.5), win = marks.cellar_window_open || new THREE.Vector3(-11, 3.69, -9.8);
-    const pts = [gap.clone().setY(.9), new THREE.Vector3(gap.x - .3, 1.3, gap.z + 1.6), new THREE.Vector3(gap.x - 1.6, 3.2, gap.z + 4.6),
-      new THREE.Vector3((gap.x + win.x) / 2, 3.25, (gap.z + win.z) / 2 - 1.5), win.clone().add(new THREE.Vector3(.9, -.2, -.4))];
-    route.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const gap = marks.fence_gap || new THREE.Vector3(7.22, 1.35, -22.5), win = marks.cellar_window_open || new THREE.Vector3(-8, 3.69, -9.8);
     route.gap = gap; route.win = win;
-    route.d0 = route.gap.clone().sub(cams.pos).dot(cams.fwd);
+    const fwd = cams.fwd, back = (p, d) => p.clone().addScaledVector(fwd, -d);
+    const G = stopCams.gap ? stopCams.gap.clone() : back(gap, 7), C = stopCams.cellar ? stopCams.cellar.clone() : back(win, 7);
+    route.G = G; route.C = C;
+    route.dG = gap.clone().sub(G).dot(fwd); route.dC = win.clone().sub(C).dot(fwd);
+    // the mid camera: looking at the middle of the path between them, back until both the gap and the window sit well
+    // inside its frame (the painting's lens, with the turn of all the others)
+    let M = stopCams.mid ? stopCams.mid.clone() : null;
+    if (!M) {
+      const centre = gap.clone().lerp(win, .5).setY((gap.y + win.y) / 2 + .5), c = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = false;
+      for (let d = 8; d < 120; d += .5) {
+        const pos = back(centre, d); c.matrixWorld.compose(pos, cams.q, new THREE.Vector3(1, 1, 1)); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+        const inF = p => { const q = p.clone().applyMatrix4(c.matrixWorldInverse).applyMatrix4(cams.P); return Math.abs(q.x) < .82 && Math.abs(q.y) < .82; };
+        if (inF(gap) && inF(win) && inF(G.clone().addScaledVector(fwd, route.dG)) && inF(C.clone().addScaledVector(fwd, route.dC))) { M = pos; break; }
+      }
+      M = M || back(centre, 40);
+    }
+    route.M = M; route.dM = gap.clone().lerp(win, .5).sub(M).dot(fwd);
+    route.curve = { points: [G, M, C] };
+    route.R = cams.pos.distanceTo(gap) / G.distanceTo(gap);
   }
-  // where the view looks and how far back it stands, at a point of the way in
+  // where the camera stands, and the point it looks at (mid-frame), at a point of the way in. From the diorama in to the
+  // gap (.0-.42), back out to the mid camera (.42-.62), in to the window (.62-1)
   const along = (t, enter) => {
-    const k1 = .42;   // the move in to the gap, then the walk to the window
-    let aim, d;
-    if (t < k1) {
-      const u = t / k1, start = cams.pos.clone().addScaledVector(cams.fwd, route.d0);
-      aim = start.lerp(route.curve.getPoint(0), ease(u * 1.15)); d = route.d0 * Math.pow(3.2 / route.d0, ease(u));
-    } else { const u = (t - k1) / (1 - k1); aim = route.curve.getPoint(ease(u)); d = 3.2 - 1.6 * ease(u); }
-    // in through the window: on along the line of sight, past the sill and down into the cellar
-    if (enter > 0) { d -= 2.6 * ease(enter); aim.y -= 1.2 * ease((enter - .3) / .7); }
-    return { aim, d, pos: aim.clone().addScaledVector(cams.fwd, -d) };
+    const fwd = cams.fwd, G = route.G, M = route.M, C = route.C;
+    // a move between two places whose distance to what it looks at changes by the same share each moment
+    const glide = (A, B, u, dA, dB) => { const k = dA === dB ? u : (Math.pow(dB / dA, u) - 1) / (dB / dA - 1); return A.clone().lerp(B, k); };
+    let pos, dAim;
+    if (t < .42) {
+      const u = ease(t / .42), w = (Math.pow(route.R, 1 - u) - 1) / (route.R - 1);
+      pos = G.clone().lerp(cams.pos, w); dAim = route.gap.clone().sub(pos).dot(fwd);
+    } else if (t < .62) { const u = ease((t - .42) / .2); pos = glide(G, M, u, route.dG, route.dM); dAim = route.dG + (route.dM - route.dG) * u; }
+    else { const u = ease((t - .62) / .38); pos = glide(M, C, u, route.dM, route.dC); dAim = route.dM + (route.dC - route.dM) * u; }
+    // in through the window: on along the line of sight, past the sill, and down into the dark
+    if (enter > 0) { pos.addScaledVector(fwd, (route.dC + 1.2) * ease(enter)); pos.y -= 1.2 * ease((enter - .5) / .5); dAim = Math.max(.6, dAim - (route.dC + 1.2) * ease(enter)); }
+    return { aim: pos.clone().addScaledVector(fwd, dAim), d: dAim, pos };
   };
+  // the mid camera, as a painting camera (for 17 to render the clay from, 16 to paint over)
+  const midCameraJSON = () => ({ position: route.M.toArray(), quaternion: cams.q.toArray(), fov: cams.j.fov, aspect: 16 / 9, width: 2560, height: 1440,
+    near: Math.max(.5, route.dM * .35), far: route.dM * 3 + 30, projectionMatrix: (() => { const P = cams.P.clone(), e = P.elements, n = Math.max(.5, route.dM * .35), f = route.dM * 3 + 30; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n); return P.toArray(); })(),
+    focus: [1280, 720], core: [0, 0, 2560, 1440], shiftSign: 'three',
+    note: 'church2 way in, midway: far enough back on the wide turn to hold the fence gap and the open cellar window in one frame, the trodden path up the rubble between them. Render the clay from it as gap/cellar; one painting over it.' });
 
   // the frame: the scene with its depth, then the lens (the focus and the miniature's band) and the cue's glow, in one pass
   const rt = new THREE.WebGLRenderTarget(1, 1); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
@@ -271,6 +332,12 @@ export function createChurch(canvas, { onEvent } = {}) {
     camera.near = n; camera.far = f;
     const pr = renderer.getPixelRatio();
     paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
+    paintU.magC.value = (H * pr / 1440) / win.hy;   // the close paintings are 1440 tall
+    // each close painting holds only round its own stop, by where the view is along the way in, so its frame's edge
+    // never crosses the screen: the gap's from the end of the move in until just past the gap, the cellar's for the last
+    // stretch to the window and the way through it
+    { const on = THREE.MathUtils.smoothstep(st.in, .3, .4);
+      if (paintU.gapPaint.value) paintU.gapW.value = on; if (paintU.celPaint.value) paintU.celW.value = on; if (paintU.midPaint.value) paintU.midW.value = on; }
     animate(dt); spotsPlay(dt, pr);
     // the focus: where the pointer rests at the diorama (or the painting's subject); on the way in, the point looked at
     const tgt = toScreen(a.aim), atRest = 1 - ease(st.in / .08);
@@ -356,7 +423,8 @@ export function createChurch(canvas, { onEvent } = {}) {
     removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     roomMat.dispose(); lens.geometry.dispose(); lens.material.dispose(); if (paintU.paint.value) paintU.paint.value.dispose();
-    depthRT.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    depthRT.dispose(); gapRT.dispose(); celRT.dispose(); midRT.dispose(); for (const k of ['gapPaint', 'celPaint', 'midPaint']) if (paintU[k].value) paintU[k].value.dispose(); rt.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }) };
+  const api = { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }), route, along, scene, cams: () => cams, midCameraJSON };
+  return api;
 }
