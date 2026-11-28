@@ -4,7 +4,7 @@
 // lit only where light is: in the moonbeams through the north windows, in the lamp's cone, and red near the stone when
 // it wakes. Elsewhere it is all but invisible, as dust is.
 import * as THREE from 'three';
-import { LENS_GLSL, lensUniforms, setLensCamera } from './lens.js?v=b99';
+import { LENS_GLSL, lensUniforms, setLensCamera } from './lens.js?v=b100';
 
 // the room inside (three.js, Y up): x -4..4, z -3..3, the floor to 3.4 m; the north windows in the z = -3 wall
 const BOX = { x: [-3.9, 3.9], y: [.05, 3.3], z: [-2.9, 2.9] };

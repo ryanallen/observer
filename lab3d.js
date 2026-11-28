@@ -12,8 +12,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b99';
-import { makeDust } from './dust.js?v=b99';
+import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b100';
+import { makeDust } from './dust.js?v=b100';
 
 let OPEN_ANGLE = .72;
 // the church in the stone, at rest: covering the screen a little larger than it (CHURCH_ZOOM), shifted by the pointer at
@@ -744,8 +744,9 @@ export function createLab(canvas, opts = {}) {
     // close in, its light would burn the crown of panels round it white
     stoneLight.intensity = glowK * (14 + 8 * st.lift) * (.85 + .3 * st.pulse) * (1 - .8 * THREE.MathUtils.smoothstep(st.dive, 0, .45));
     // the desk lamp, until it is switched off; then only the moon
-    lampSpot.intensity = 14 * (1 - st.lamp); lampGlow.intensity = .25 * (1 - st.lamp);
-    if (bulbMat) bulbMat.emissiveIntensity = 3 * (1 - st.lamp);
+    // the desk lamp is off, forever (the owner): the room is moonlit until the box opens and the stone turns it red
+    lampSpot.intensity = 0; lampGlow.intensity = 0;
+    if (bulbMat) bulbMat.emissiveIntensity = 0;
     moon.intensity = 1.0 + .4 * st.lamp; fill.intensity = .12 * (1 - .35 * st.lamp);
     canvas.style.opacity = st.fade;
     focus.uniforms.tDepth.value = composer.readBuffer.depthTexture;
@@ -791,7 +792,7 @@ export function createLab(canvas, opts = {}) {
       // the dust over it, lit by the moon, the lamp and the stone, gone as the view goes into the stone
       if (proj.enabled && trackN > 2) { const du = dust.uniforms;
         du.bulb.value.copy(lampSpot.position); du.lampDir.value.copy(lampSpot.target.position).sub(lampSpot.position).normalize();
-        du.lamp.value = 1 - st.lamp; du.red.value = glowNow; if (glowAt) glowAt.getWorldPosition(du.stonePos.value);
+        du.lamp.value = 0; du.red.value = glowNow; if (glowAt) glowAt.getWorldPosition(du.stonePos.value);
         du.amount.value = (1 - THREE.MathUtils.smoothstep(st.dive, .15, .5)) * (capture.sharp ? 0 : 1);
         dust.render(camera, depthCopyRT.texture, focusT.texture.value, dt); }
     }

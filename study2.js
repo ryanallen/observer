@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b99';
+import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b100';
 
 const BASE = 'models/web/study2/';
 // what the pointer can wake in the study: each does its little thing and settles back exactly as painted. a: 0 to 1
