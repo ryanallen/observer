@@ -119,9 +119,12 @@ export function createChurch(canvas, { onEvent } = {}) {
   const spots = { flock: { t: -1, was: false, dur: 7 }, puff: { t: -1, was: false, dur: 3.2 }, light: { t: -1, was: false, dur: 3.4 } };
   const birdSeed = Array.from({ length: FLOCK }, (_, i) => ({ a: i / FLOCK * 6.283 + Math.sin(i * 7.1), r: .75 + .5 * ((i * 37) % 11) / 11, h: ((i * 53) % 13) / 13, f: 7 + (i % 5), d: ((i * 17) % 9) / 9 * .08 }));
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const json = u => fetch(u).then(r => r.json());
-  const tex = u => new THREE.TextureLoader().loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
-  const ready = Promise.all([loader.loadAsync(BASE + 'church.glb'), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), json(BASE + 'gap_camera.json').catch(() => null), json(BASE + 'cellar_camera.json').catch(() => null),
+  // every asset carries the build's key (this module's own ?v=), so a browser never mixes stale files with new ones
+  const AV = '?' + (new URL(import.meta.url).searchParams.toString() || 'v=a1');
+  const keyed = u => /^(data|blob):/.test(u) || u.includes('?') ? u : u + AV;
+  const json = u => fetch(keyed(u)).then(r => r.json());
+  const tex = u => new THREE.TextureLoader().loadAsync(keyed(u)).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
+  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'church.glb')), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), json(BASE + 'gap_camera.json').catch(() => null), json(BASE + 'cellar_camera.json').catch(() => null),
     tex(BASE + 'gap_paint.webp').catch(() => null), tex(BASE + 'cellar_paint.webp').catch(() => null),
     json(BASE + 'mid_camera.json').catch(() => null), tex(BASE + 'mid_paint.webp').catch(() => null),
     json(BASE + 'mid2_camera.json').catch(() => null), tex(BASE + 'mid2_paint.webp').catch(() => null)]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp, m2j, m2p]) => {

@@ -81,7 +81,9 @@ export function createLab(canvas, opts = {}) {
   const hinges = [], emissive = { monitor: null, indicators: [] };
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   // the room; the box and the stone are their own models, set on the table at box_spot (the clay room has them built in)
-  const ready = Promise.all([loader.loadAsync(opts.room || 'models/web/lab_room.glb'), loader.loadAsync('models/web/box_cd.glb'), loader.loadAsync('models/web/stone.glb')]).then(([gltf, gb, gs]) => {
+  // every asset carries the build's key, so a browser never mixes a stale room with new renders (or the other way round)
+  const AV = '?v=' + (opts.assetKey || 'a1');
+  const ready = Promise.all([loader.loadAsync((opts.room || 'models/web/lab_room.glb') + AV), loader.loadAsync('models/web/box_cd.glb' + AV), loader.loadAsync('models/web/stone.glb' + AV)]).then(([gltf, gb, gs]) => {
     const room = gltf.scene;
     if (!room.getObjectByName('box_cd')) {
       const b = gb.scene; b.name = 'box_cd'; const spot = room.getObjectByName('box_spot');
@@ -435,19 +437,19 @@ export function createLab(canvas, opts = {}) {
     const tl = new THREE.TextureLoader(), get = u => fetch(u).then(r => r.ok ? r.json() : null).then(j => typeof j === 'string' ? JSON.parse(j) : j).catch(() => null);
     await ready;
     await Promise.all(names.map(async k => {
-      const cj = await get(base + k + '_camera.json'); if (!cj) return;
+      const cj = await get(base + k + '_camera.json' + AV); if (!cj) return;
       const key = keys[k] = { cam: keyCamera(cj), cj, tex: null, depth: null, range: cj.depthRange || [cj.near, cj.far] };
       // where the room has a plate without the box (lamp-on, open, firing), the box is the live 3D one, opening on its
       // hinges over the plate; the painting with the box in it is the fallback
       // (asked for only where the camera says its plate exists)
-      const plain = cj.nobox ? await tl.loadAsync(base + k + '_nobox.webp').catch(() => null) : null;
-      const painted = await tl.loadAsync(base + k + '_paint.webp').catch(() => null);
+      const plain = cj.nobox ? await tl.loadAsync(base + k + '_nobox.webp' + AV).catch(() => null) : null;
+      const painted = await tl.loadAsync(base + k + '_paint.webp' + AV).catch(() => null);
       key.liveBox = !!(plain && painted); key.tex = key.liveBox ? plain : painted; key.texBox = key.liveBox ? painted : null; if (!key.tex) return;
       if (key.texBox) { key.texBox.minFilter = THREE.LinearFilter; key.texBox.generateMipmaps = false; }
       key.tex.minFilter = THREE.LinearFilter; key.tex.generateMipmaps = false;
       // sent to the GPU now, not on the beat that first shows it (a 2080 px painting is a 40 ms stall)
       renderer.initTexture(key.tex); if (key.texBox) renderer.initTexture(key.texBox);
-      key.depth = new THREE.WebGLRenderTarget(cj.width, cj.height, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });   // float: the big room's depth in fine steps (8 bits stepped it) keyDepth(key);
+      key.depth = new THREE.WebGLRenderTarget(cj.width, cj.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); keyDepth(key);
       key.vp = new THREE.Matrix4().multiplyMatrices(key.cam.projectionMatrix, key.cam.matrixWorldInverse);
     }));
     // the lamp-on and box-open paintings share a camera and the view rests on the first's framing: keep it inside both

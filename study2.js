@@ -117,13 +117,16 @@ export function createStudy(canvas, { onEvent } = {}) {
 
   let eye = new THREE.Vector3(), eyeL = new THREE.Vector3(), cams = null, glassesNodes = [];
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const json = u => fetch(u).then(r => r.json());
-  const tex = u => new THREE.TextureLoader().loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
+  // every asset carries the build's key (this module's own ?v=), so a browser never mixes stale files with new ones
+  const AV = '?' + (new URL(import.meta.url).searchParams.toString() || 'v=a1');
+  const keyed = u => /^(data|blob):/.test(u) || u.includes('?') ? u : u + AV;
+  const json = u => fetch(keyed(u)).then(r => r.json());
+  const tex = u => new THREE.TextureLoader().loadAsync(keyed(u)).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
   // the field glasses' own model (17's, textured: brass, leather, the eyecups, the glass), placed in the room already
-  const glassesLoad = loader.loadAsync('models/web/study_glasses.glb').catch(() => null);
-  const hoverLoad = loader.loadAsync('models/web/study_hover.glb').catch(() => null);
+  const glassesLoad = loader.loadAsync(keyed('models/web/study_glasses.glb')).catch(() => null);
+  const hoverLoad = loader.loadAsync(keyed('models/web/study_hover.glb')).catch(() => null);
   const farLoad = Promise.all([json(BASE + 'far_camera.json'), tex(BASE + 'far_paint.webp')]).catch(() => null);
-  const ready = Promise.all([loader.loadAsync(BASE + 'study.glb'), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint_2x.webp'), glassesLoad, farLoad, hoverLoad]).then(([g, wj, cj, paint, gg, far, hv]) => {
+  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'study.glb')), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint_2x.webp'), glassesLoad, farLoad, hoverLoad]).then(([g, wj, cj, paint, gg, far, hv]) => {
     paintU.paint.value = paint;
     const room = g.scene; room.updateMatrixWorld(true);
     const fg = room.getObjectByName('field_glasses'), ec = room.getObjectByName('eyepiece_center');
