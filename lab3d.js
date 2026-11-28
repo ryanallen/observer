@@ -721,7 +721,9 @@ export function createLab(canvas, opts = {}) {
     focus.uniforms.band.value = proj.uniforms.band.value = 1 - THREE.MathUtils.smoothstep(st.dive, .45, .85);
 
     // the box opens; the stone wakes, lifts to hang above it and turns; the room comes up red
-    const o = st.open, glowK = o * (.78 + .32 * st.pulse + .04 * Math.sin(time * 1.3)) + st.flash * .9; glowNow = glowK;
+    // the red: none at all until the box starts to open, then it fades in slowly, over about eight seconds (the owner)
+    redK = st.open > 0 ? Math.min(1, redK + dt / 8) : 0;
+    const o = redK * redK * (3 - 2 * redK), glowK = o * (.78 + .32 * st.pulse + .04 * Math.sin(time * 1.3)) + st.flash * .9; glowNow = glowK;
     st.flash *= Math.exp(-dt * 9); st.pulse *= Math.exp(-dt * 2.6);
     for (const h of hinges) h.o.quaternion.copy(h.base).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), o * OPEN_ANGLE));
     if (stone) {
@@ -759,7 +761,7 @@ export function createLab(canvas, opts = {}) {
       depthCopy.uniforms.tDepth.value = composer.readBuffer.depthTexture; proj.uniforms.tDepth.value = depthCopyRT.texture; proj.uniforms.invProj.value.copy(camera.projectionMatrixInverse); proj.uniforms.camWorld.value.copy(camera.matrixWorld);
       for (const k of ['near', 'far', 'amount']) proj.uniforms[k].value = focus.uniforms[k].value; proj.uniforms.focusUv.value.copy(focus.uniforms.focusUv.value); proj.uniforms.resolution.value.copy(focus.uniforms.resolution.value);
       // which painting each beat rests on: lamp-lit, then the lamp off and the box open (through the firing and the move in)
-      const want = [['a', 1 - st.open], ['open', st.open]].filter(([k, w]) => w > 0 && keys[k] && keys[k].tex).sort((x, y) => y[1] - x[1]);
+      const want = [['a', 1 - o], ['open', o]].filter(([k, w]) => w > 0 && keys[k] && keys[k].tex).sort((x, y) => y[1] - x[1]);
       setSlot('A', want[0] && keys[want[0][0]], want[0] ? want[0][1] : 0); setSlot('B', want[1] && keys[want[1][0]], want[1] ? want[1][1] : 0);
       // close in, the paintings (made for the far view) would show their pixels and the seams of their depth: the room
       // behind the stone becomes the live room, soft out of focus
@@ -798,7 +800,7 @@ export function createLab(canvas, opts = {}) {
         dust.render(camera, depthCopyRT.texture, focusT.texture.value, dt); }
     }
   };
-  let tripWarm = false, trackN = 0, glowNow = 0;
+  let tripWarm = false, trackN = 0, glowNow = 0, redK = 0;
   const tripUniforms = dt => {
     if (st.trip > 0) tripTime += dt;
     const u = trip.uniforms, pr = renderer.getPixelRatio();
