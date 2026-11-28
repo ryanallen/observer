@@ -161,16 +161,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', gap: 'lab', cellar: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b105')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b106')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b105')).then(m => { lab = m.createLab($('lab'), { room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b106')).then(m => { lab = m.createLab($('lab'), { room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b105')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b106')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -358,6 +358,38 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     src.connect(lp).connect(gn); if (pan) { pan.pan.value = (mouse.x / innerWidth) * 1.4 - .7; gn.connect(pan).connect(bus.sfx); } else gn.connect(bus.sfx);
     src.start();
   };
+  // the buoy knocked: its bell clangs twice as it rocks, dull and a little out of tune, and the sea slaps its hull
+  const buoyBell = () => {
+    if (!ac || !soundOn || !bus) return;
+    const out = ac.createGain(); out.gain.value = .2; out.connect(bus.sfx);
+    for (const [dt, a] of [[0, 1], [.62, .6], [1.5, .3]]) {
+      const t0 = ac.currentTime + .01 + dt;
+      for (const [r, pa, d] of [[1, 1, 3.2], [2.32, .55, 2.2], [3.86, .35, 1.4], [5.21, .22, .9], [6.9, .12, .5], [1.006, .5, 3.0]]) {
+        const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 392 * r; o.type = 'sine';
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(pa * a, t0 + .004); g.gain.exponentialRampToValueAtTime(.0004, t0 + d);
+        o.connect(g).connect(out); o.start(t0); o.stop(t0 + d + .05); }
+      const n = Math.round(ac.sampleRate * .03), b = ac.createBuffer(1, n, ac.sampleRate), dd = b.getChannelData(0);
+      for (let i = 0; i < n; i++) dd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * .004));
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 2; gn.gain.value = .6 * a;
+      src.buffer = b; src.connect(f).connect(gn).connect(out); src.start(t0);
+    }
+  };
+  const splash = (gain = .35) => {
+    if (!ac || !soundOn || !bus) return;
+    const sr = ac.sampleRate, n = Math.round(sr * .9), b = ac.createBuffer(1, n, sr), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) { const x = i / sr; d[i] = (Math.random() * 2 - 1) * (x < .02 ? x / .02 : Math.exp(-(x - .02) * 4.5)) * (.7 + .3 * Math.sin(x * 90)); }
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain(), t0 = ac.currentTime;
+    f.type = 'bandpass'; f.Q.value = .8; f.frequency.setValueAtTime(1600, t0); f.frequency.exponentialRampToValueAtTime(380, t0 + .7);
+    gn.gain.value = gain; src.buffer = b; src.connect(f).connect(gn).connect(bus.sfx); src.start(t0);
+  };
+  // one bubble: a small rising blip
+  const bubblePop = (at = 0) => {
+    if (!ac || !soundOn || !bus) return;
+    const t0 = ac.currentTime + at, f0 = 260 + Math.random() * 520, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * (1.8 + Math.random() * .8), t0 + .05);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.12, t0 + .006); g.gain.exponentialRampToValueAtTime(.0005, t0 + .09);
+    o.connect(g).connect(bus.sfx); o.start(t0); o.stop(t0 + .12);
+  };
   window.observerSound = () => ({ ac, bus, live: Object.keys(live), decoded: Object.keys(buf), elements: Object.keys(elems) });
   const descentSound = async () => {
     if (!soundOn) return;
@@ -475,6 +507,38 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     }
     if (lab.st.flash > .02) { const q = lab.screenToPlate(...Object.values(lab.stoneScreen())); L.push([q.x, q.y + 70, 120, 1, .4, .25, .7 * lab.st.flash]); }
     lab.setLights(L);
+  };
+  // the bay's small answers to the pointer: the buoy rocks and clangs, bats cross the moon, bubbles rise from the box
+  const bats = [], bubs = [], hoverWas = {}, hoverAt = {};
+  const drawBayHovers = dt => {
+    if (!bay || !bay.hoverSpots || !(S.bay > 0) || S.lab > 0) return;
+    const sp = bay.hoverSpots(), m = mouse.on ? mouse : null, R0 = Math.max(34, Math.min(W, H) * .04);
+    for (const k of ['buoy', 'moon', 'box']) {
+      const p = sp[k], over = !!(p && m && Math.hypot(m.x - p.x, m.y - p.y) < (k === 'box' ? R0 * 1.4 : R0));
+      if (over && !hoverWas[k] && t - (hoverAt[k] || -9) > 1.4) { hoverAt[k] = t;
+        if (k === 'buoy') { bay.rockBuoy(); buoyBell(); splash(); }
+        if (k === 'moon') { const n = 5 + Math.floor(Math.random() * 4), dir = Math.random() < .5 ? 1 : -1;
+          for (let i = 0; i < n; i++) bats.push({ t0: t + i * .14 + Math.random() * .2, dir, dy: (Math.random() - .5) * 1.6, sz: .7 + Math.random() * .6, ph: Math.random() * 6, sp: .9 + Math.random() * .5 }); }
+        if (k === 'box') for (let i = 0; i < 16; i++) { const at = i * .07 + Math.random() * .1; bubs.push({ t0: t + at, x: (Math.random() - .5) * .5, r: 1.5 + Math.random() * 3.5, w: Math.random() * 6, sp: .7 + Math.random() * .6 }); bubblePop(at); }
+      }
+      hoverWas[k] = over;
+    }
+    g.save();
+    // bats: black jagged-winged shapes flapping across the moon's face and on out of the sky
+    if (sp.moon) for (let i = bats.length - 1; i >= 0; i--) { const b = bats[i], a = t - b.t0; if (a < 0) continue; if (a > 3.2) { bats.splice(i, 1); continue; }
+      const span = Math.min(W, H) * .5, x = sp.moon.x + b.dir * (-span * .5 + a * span * .45 * b.sp), y = sp.moon.y + b.dy * 40 - a * 22 + Math.sin(a * 5 + b.ph) * 6;
+      const s = Math.min(W, H) * .011 * b.sz, fl = Math.sin(a * 22 + b.ph);
+      g.fillStyle = 'rgba(4,5,7,.92)'; g.beginPath(); g.moveTo(x, y);
+      g.quadraticCurveTo(x - s * .6, y - s * (.2 + fl * .7), x - s * 1.4, y - s * fl * .9); g.lineTo(x - s * .9, y + s * .1); g.lineTo(x - s * .55, y - s * .05); g.lineTo(x - s * .25, y + s * .2);
+      g.lineTo(x + s * .25, y + s * .2); g.lineTo(x + s * .55, y - s * .05); g.lineTo(x + s * .9, y + s * .1); g.lineTo(x + s * 1.4, y - s * fl * .9);
+      g.quadraticCurveTo(x + s * .6, y - s * (.2 + fl * .7), x, y); g.fill(); }
+    // bubbles: rising from the box's lid, wobbling, growing a little and catching the lamp light
+    if (sp.box) for (let i = bubs.length - 1; i >= 0; i--) { const b = bubs[i], a = t - b.t0; if (a < 0) continue; if (a > 2.6) { bubs.splice(i, 1); continue; }
+      const sc = Math.min(W, H) / 900, rise = (a * 70 + a * a * 30) * b.sp * sc, x = sp.box.x + b.x * 60 * sc + Math.sin(a * 7 + b.w) * 4 * sc, y = sp.box.y - 6 * sc - rise, r = b.r * sc * (1 + a * .25);
+      const al = Math.min(1, a * 6) * (1 - Math.max(0, (a - 1.8) / .8));
+      g.strokeStyle = `rgba(210,225,235,${.55 * al})`; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = `rgba(255,240,215,${.7 * al})`; g.beginPath(); g.arc(x - r * .35, y - r * .35, Math.max(.6, r * .28), 0, Math.PI * 2); g.fill(); }
+    g.restore();
   };
   const drawMachine = () => {
     if (lab && S.lab > 0) castLights();
@@ -869,7 +933,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.strokeStyle = 'rgba(233,228,218,.14)'; g.lineWidth = 1; g.beginPath(); g.arc(rx, ry, rr, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(233,228,218,.9)'; g.lineWidth = 1.6; g.beginPath(); g.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * S.ring); g.stroke();
     }
-    drawMachine();
+    drawMachine(); drawBayHovers();
     if (S.dark > 0) drawDark();
     if (washT0 === -1 && bay && S.bay > 0 && bay.camera.position.y < 0) washT0 = t;   // the wash starts on the very frame the view goes under
     if (washT0 >= 0) { const k = (t - washT0) / 1.3; if (k >= 1) washT0 = -2; else drawWash(k); }   // -2: it has played, once
@@ -1155,9 +1219,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     // the swell, timed so its peak lands as the visions come up
     setTimeout(() => { if (!ff) play('swell'); }, 2100 * SLOW);
     tween('fireA', 0, 1200).then(() => { S.firing = false; S.fireT = null; photons.length = 0; });
-    const diving = tweenOn(lab.st, 'dive', 1, 8000);
-    await wait(6300);
-    await tweenOn(lab.st, 'trip', 1, 3000, k => k * k * (3 - 2 * k));
+    // all the way into the stone, and only as the camera reaches its faces do the visions come up through them
+    const diving = tweenOn(lab.st, 'dive', 1, 9000);
+    await wait(8100);
+    await tweenOn(lab.st, 'trip', 1, 1300, k => k * k * (3 - 2 * k));
     await diving;
     // the visions, slow and hypnotic, then the church comes through the stone's faces
     await wait(7000);
@@ -1216,7 +1281,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b105')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b106')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);

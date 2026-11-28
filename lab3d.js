@@ -447,7 +447,7 @@ export function createLab(canvas, opts = {}) {
       key.tex.minFilter = THREE.LinearFilter; key.tex.generateMipmaps = false;
       // sent to the GPU now, not on the beat that first shows it (a 2080 px painting is a 40 ms stall)
       renderer.initTexture(key.tex); if (key.texBox) renderer.initTexture(key.texBox);
-      key.depth = new THREE.WebGLRenderTarget(cj.width, cj.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); keyDepth(key);
+      key.depth = new THREE.WebGLRenderTarget(cj.width, cj.height, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });   // float: the big room's depth in fine steps (8 bits stepped it) keyDepth(key);
       key.vp = new THREE.Matrix4().multiplyMatrices(key.cam.projectionMatrix, key.cam.matrixWorldInverse);
     }));
     // the lamp-on and box-open paintings share a camera and the view rests on the first's framing: keep it inside both
@@ -693,8 +693,8 @@ export function createLab(canvas, opts = {}) {
           dive.ndc = dive.at.clone().applyMatrix4(ka.cam.matrixWorldInverse).applyMatrix4(ka.cam.projectionMatrix);
         }
         const w = ka.win, k = st.dive, tanH = Math.tan(ka.cj.fov * Math.PI / 360) * w.hy;
-        // it ends with the stone half as tall again as the screen: inside its faces
-        const dEnd = dive.h * .34 / tanH, d = dive.d0 * Math.pow(dEnd / dive.d0, k);
+        // all the way in (the owner): it ends with the camera right at the stone, its faces filling the screen many times over
+        const dEnd = dive.h * .06 / tanH, d = dive.d0 * Math.pow(dEnd / dive.d0, k);
         const dir = dive.at.clone().sub(ka.cam.position).normalize();
         camera.position.copy(dive.at).addScaledVector(dir, -d);
         camera.near = Math.min(ka.cj.near, d * .25); camera.far = d + 30;

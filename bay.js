@@ -617,7 +617,7 @@ export function createBay(canvas) {
       }
     }),
   ]));
-  let buoy = null, box = null, gemMat = null, gemLight = null;
+  let buoy = null, box = null, gemMat = null, gemLight = null, buoyRock = 0, buoyRockT = 0;
   // a stage that is over gives its memory back: geometry, materials and their textures
   const disposeTree = root => root.traverse(o => {
     if (o.geometry) o.geometry.dispose();
@@ -982,6 +982,10 @@ export function createBay(canvas) {
       buoy.rotation.order = 'YXZ';
       buoy.rotation.x = -Math.atan2(waveHeight(x, z + 1, time) - waveHeight(x, z - 1, time), 2);
       buoy.rotation.z = Math.atan2(waveHeight(x + 1, z, time) - waveHeight(x - 1, z, time), 2);
+      // knocked by the pointer: it rocks hard and settles back to riding the swell
+      if (buoyRock > .001) { const k = buoyRock, ta = time - buoyRockT;
+        buoy.rotation.x += Math.sin(ta * 3.1) * .42 * k; buoy.rotation.z += Math.sin(ta * 2.3 + 1.1) * .3 * k; buoy.position.y += Math.sin(ta * 4.2) * .35 * k;
+        buoyRock *= Math.exp(-dt * .55); }
       buoyLight.position.y = buoy.position.y + 3.4;
     }
     buoyLight.intensity = (time % 4 < .5 ? 12 : 0) * (1 - camUnder);
@@ -997,7 +1001,8 @@ export function createBay(canvas) {
     // the camera
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pointerEase = 1 - Math.exp(-dt * 8);
-    if (d === 0) {
+    // at the surface, and under the water too (the owner: moving the mouse shifts the scene a little down there as well)
+    if (d === 0 || plunged) {
       const idleX = still ? 0 : Math.sin(time * .17) * .55;
       const idleY = still ? 0 : Math.sin(time * .11 + 1.3) * .35;
       const shiftX = cameraPointerActive ? look.x : idleX;
@@ -1072,6 +1077,14 @@ export function createBay(canvas) {
   };
   // the lamp on screen, in CSS pixels, for the point and its ping
   const screen = () => { const p = lampPos.clone().project(camera); return { x: (p.x * .5 + .5) * W, y: (-p.y * .5 + .5) * H }; };
+  const toPx = v => { const p = v.clone().project(camera); return p.z > 1 ? null : { x: (p.x * .5 + .5) * W, y: (-p.y * .5 + .5) * H }; };
+  // the things the pointer can wake: the buoy (rocks), the moon, the box on the floor
+  const hoverSpots = () => ({
+    buoy: buoy && camera.position.y > 0 ? toPx(buoy.position.clone().add(new THREE.Vector3(0, 1.6, 0))) : null,
+    moon: camera.position.y > 0 ? toPx(camera.position.clone().add(moonDir.clone().multiplyScalar(400))) : null,
+    box: box && camera.position.y < 0 ? toPx(box.getWorldPosition(new THREE.Vector3())) : null,
+    scale: H / (2 * Math.tan(camera.fov * Math.PI / 360)) });
+  const rockBuoy = () => { if (buoyRock < .3) buoyRockT = time; buoyRock = 1; };
   const stoneScreen = () => { const p = motes.position.clone().project(camera); return { x: (p.x * .5 + .5) * W, y: (-p.y * .5 + .5) * H }; };
   // compile every shader and draw one frame while the bay is still hidden, so its first visible frame doesn't stall
   // one material at a time in idle moments, the scene's and the passes' own, then a single first draw
@@ -1138,5 +1151,5 @@ export function createBay(canvas) {
     composer.renderTarget1.dispose(); composer.renderTarget2.dispose();
     removeEventListener('resize', resize); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, look, render, screen, stoneScreen, ready, dispose, warm: warmAll, renderer, scene, camera, get focusUv() { return focusAt.clone(); }, get lampY() { return lampPos.y; }, get box() { return box; }, get floorReady() { return floorReady; } };
+  return { st, look, render, screen, stoneScreen, hoverSpots, rockBuoy, ready, dispose, warm: warmAll, renderer, scene, camera, get focusUv() { return focusAt.clone(); }, get lampY() { return lampPos.y; }, get box() { return box; }, get floorReady() { return floorReady; } };
 }
