@@ -545,15 +545,16 @@ def stone_mat(name, base=(.16, .145, .13), var=.35, scale=1.0, streaks=True, mos
     return m
 
 
-def wood_mat(name, base=(.13, .1, .075), paint=None, rot=1.0):
+def wood_mat(name, base=(.13, .1, .075), paint=None, rot=1.0, axis="Z"):
+    """axis: the member's long axis in its own coordinates; the grain runs along it (fine bands across it)."""
     m, nt, lk, bs = mat(name)
     geo = nt.new("ShaderNodeNewGeometry")
     tc = nt.new("ShaderNodeTexCoord")
     mp = nt.new("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (40, 40, 2.5)
+    mp.inputs["Scale"].default_value = tuple(2.5 if a_ == axis else 40 for a_ in "XYZ")
     lk.new(tc.outputs["Object"], mp.inputs["Vector"])
     wv = nt.new("ShaderNodeTexWave")
-    wv.wave_type, wv.bands_direction = "BANDS", "Z"
+    wv.wave_type, wv.bands_direction = "BANDS", ("X" if axis != "X" else "Y")
     wv.inputs["Scale"].default_value, wv.inputs["Distortion"].default_value, wv.inputs["Detail"].default_value = .8, 6, 6
     lk.new(mp.outputs[0], wv.inputs["Vector"])
     b0 = Vector(base)
@@ -753,7 +754,7 @@ M = {
     "plateau": stone_mat("stone_wall", (.13, .12, .105), .4, 1.2, streaks=False, ashlar=(.7, .38)),
     "ground": ground_mat("dirt"),
     "path": ground_mat("dirt_path"),
-    "in": stone_mat("stone_cellar", (.09, .085, .08), .35, 1.6, streaks=True, moss=False),
+    "in": stone_mat("stone_cellar", (.09, .085, .08), .35, 1.6, streaks=False, moss=False, ashlar=(.62, .34)),   # (no soot streaks indoors: they read as wood grain)
     "floor": ground_mat("cellar_floor"),
     "wood": wood_mat("wood_old", (.09, .07, .05)),
     "sash": lead_paint_mat("lead_paint_pine"),
@@ -812,6 +813,58 @@ gp.data.materials.clear()
 gp.data.materials.append(M["ground"])
 gp.data.materials.append(M["grass"])
 gob.data.materials.append(M["grass"])
+# (the owner: "did you make a new fucking room for the cellar") the cellar seen from inside: the wood's grain along
+# each member's length (one shared grain along Z made zigzags across the joists), the crates slatted boards with gaps,
+# the rubble rounded, lumpy stones (not faceted blobs)
+WOODS = {}
+for o in list(bpy.data.objects):
+    if o.type != "MESH" or o.get("tag") not in ("cellar_wood", "cellar_crate"):
+        continue
+    ax = "XYZ"[max(range(3), key=lambda i: o.dimensions[i])]
+    kk = (o.get("tag"), ax)
+    if kk not in WOODS:
+        WOODS[kk] = wood_mat(f"wood_{kk[0]}_{ax}", (.09, .07, .05) if kk[0] == "cellar_wood" else (.12, .095, .065), axis=ax)
+    o.data.materials.clear()
+    o.data.materials.append(WOODS[kk])
+
+
+def slat_crate(o):
+    """A packing crate of boards: four sides of three boards each with gaps, a bottom, corner battens; in place of the
+    plain box o (its local box -.3..-.22..0 to .3,.22,.42)."""
+    bm = bmesh.new()
+    def bx(x0, y0, z0, x1, y1, z1):
+        r = bmesh.ops.create_cube(bm, size=1)["verts"]
+        for v in r:
+            v.co = Vector((x0 if v.co.x < 0 else x1, y0 if v.co.y < 0 else y1, z0 if v.co.z < 0 else z1))
+    X, Y, Z, T, gap = .3, .22, .42, .018, .025
+    bh = (Z - 2 * gap) / 3
+    for i in range(3):
+        z0 = i * (bh + gap)
+        bx(-X, -Y, z0, X, -Y + T, z0 + bh); bx(-X, Y - T, z0, X, Y, z0 + bh)
+        bx(-X, -Y + T, z0, -X + T, Y - T, z0 + bh); bx(X - T, -Y + T, z0, X, Y - T, z0 + bh)
+    bx(-X + T, -Y + T, 0, X - T, Y - T, T)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            xa, ya = (X - T - .04, X - T) if sx > 0 else (-X + T, -X + T + .04), (Y - T - .04, Y - T) if sy > 0 else (-Y + T, -Y + T + .04)
+            bx(xa[0], ya[0], 0, xa[1], ya[1], Z)
+    me = bpy.data.meshes.new(o.name + "_slats")
+    bm.to_mesh(me); bm.free()
+    n = bpy.data.objects.new(o.name + "_slats", me)
+    sc.collection.objects.link(n)
+    n.matrix_world = o.matrix_world.copy()
+    n.data.materials.append(WOODS.get(("cellar_crate", "X")) or wood_mat("wood_crate_X", (.12, .095, .065), axis="X"))
+    bv = n.modifiers.new("bevel", "BEVEL"); bv.width, bv.segments = .004, 1
+    bpy.data.objects.remove(o, do_unlink=True)
+
+
+for o in [o for o in bpy.data.objects if o.name.startswith("cellar_crate_") and o.type == "MESH" and not o.name.endswith("_slats")]:
+    slat_crate(o)
+_rl = bpy.data.textures.new("rubble_lumps", "CLOUDS"); _rl.noise_scale, _rl.noise_depth = .035, 3
+for o in bpy.data.objects:
+    if o.type == "MESH" and o.get("tag") in ("cellar_rubble", "cellar_rubble_out") and not o.modifiers.get("round"):
+        sd_ = o.modifiers.new("round", "SUBSURF"); sd_.levels = sd_.render_levels = 2
+        dp_ = o.modifiers.new("lumps", "DISPLACE"); dp_.texture, dp_.strength, dp_.texture_coords = _rl, .07, "GLOBAL"
+        o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
 # the coursing blocks get rounded arrises and a little chipping
 for o in bpy.data.objects:
     if o.type == "MESH" and o.get("tag") in ("stone", "foundation", "plateau") and len(o.data.polygons) <= 12:
@@ -1218,6 +1271,43 @@ for k in ONLY_C:
         sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGBA"
         sc.render.filepath = str(BEAUTY / ("wide_fence_render.png" if os.environ.get("WIDE_MODE", "fence") == "fence" else "wide_ring_render.png"))
         bpy.ops.render.render(write_still=True)
+        continue
+    if k == "cellarroom":
+        # (the owner: "did you make a new fucking room for the cellar instead of putting me in the fucking ceiling") the
+        # cellar itself, where one lands through the window: standing on the floor beside the heap under it, at a man's
+        # eye, looking west down the cellar to the old stair going up to the church floor at its far end
+        # (the owner: "this is ugly as fuck make it amazingly beautiful") the room's inside is cellar_room.py's
+        _k = k
+        exec(compile((HERE / "cellar_room.py").read_text(encoding="utf-8"), str(HERE / "cellar_room.py"), "exec"))
+        k = _k
+        eye = Vector([float(v) for v in os.environ.get("ROOM_EYE", f"{CX + .9},{YI - 1.4},{RZ0 + 1.6}").split(",")])
+        tgt = Vector([float(v) for v in os.environ.get("ROOM_TGT", f"{RX0 + .6},{RY0 + 2.9},{RZ0 + 1.25}").split(",")])
+        cd = bpy.data.cameras.new("cam")
+        cd.sensor_fit, cd.angle_y = "VERTICAL", math.radians(float(os.environ.get("ROOM_FOV", 46)))
+        cd.clip_start, cd.clip_end = .02, 60
+        cam = bpy.data.objects.new("cam", cd)
+        sc.collection.objects.link(cam)
+        cam.location = eye
+        cam.rotation_mode = "QUATERNION"
+        cam.rotation_quaternion = (tgt - eye).to_track_quat("-Z", "Y")
+        sc.camera = cam
+        sc.render.resolution_x, sc.render.resolution_y = 2560, 1440
+        bpy.context.view_layer.update()
+        sc.view_settings.exposure = float(os.environ.get("ROOM_EXPO", 2.2))
+        sc.render.filepath = str(BEAUTY / f"{k}_render.png")
+        sc.render.image_settings.file_format, sc.render.image_settings.color_depth = "PNG", "8"
+        bpy.ops.render.render(write_still=True)
+        mt = CVI @ cam.matrix_world
+        qn = mt.to_quaternion()
+        stair = STAIR_PT                                        # the stair's upper treads, where it calls (cellar_room.py)
+        from bpy_extras.object_utils import world_to_camera_view
+        c_ = world_to_camera_view(sc, cam, stair)
+        (BEAUTY / f"{k}_camera.json").write_text(json.dumps({"position": list(mt.translation), "quaternion": [qn.x, qn.y, qn.z, qn.w],
+            "fov": math.degrees(cd.angle_y), "aspect": 16 / 9, "width": 2560, "height": 1440,
+            "stair": [round(c_.x, 4), round(1 - c_.y, 4)],
+            "note": "church2 the cellar: through the window, standing by the heap, looking west to the old stair up"}))
+        sc.view_settings.exposure = float(os.environ.get("EXPO", 0.7))
+        bpy.data.objects.remove(cam, do_unlink=True)
         continue
     # the way in's stops, all on the wide's turn and lens, on one line through the dark of the open window (a point
     # in the opening a little in from the face, so the hole sits mid-frame): far 18 m, mid 8 m, the rest 3.6 m, 1.8 m

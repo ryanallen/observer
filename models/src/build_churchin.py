@@ -1,7 +1,7 @@
 """Inside the Starry Wisdom church (P.1.7): the nave buried in dust, an ankh on the altar where the cross should be, the
 vestry with its shelves of forbidden books, the record book in cipher on the shelf and the hidden door in the shelving.
-One finished Blender scene (the render skill), rendered from two cameras with the same turn: the nave (the diorama, high
-over the east end looking west down the nave) and the vestry (close on the shelves); the vestry again with the cipher
+One finished Blender scene (the render skill), rendered from two cameras with the same turn: the nave (at a man's eye, standing
+in the centre aisle just inside the doors, looking west down the nave to the altar) and the vestry (close on the shelves); the vestry again with the cipher
 book gone and the hidden door open (vestry_open). Only the vestry_open plate differs, and only in the book and the door.
 
 Metres, Z up in Blender (Y up in the glTF). X runs east (the doors, x 0) to west (the apse); Y north; the floor z 0.
@@ -322,7 +322,7 @@ for row in range(17):
         elif (row, s) == (14, 1):                                               # toppled on its back into the aisle
             p.rotation_euler = (0, math.radians(-82), .25)
             p.location = (x + .55, (y0 + y1) / 2 - .4, .3)
-        PEWS.append((p, x, y0, y1, (row * 7 + (s > 0) * 3) % 5 < 2 and (row, s) != (14, 1)))
+        PEWS.append((p, x, y0, y1, (row * 7 + (s > 0) * 3) % 5 < 3 and (row, s) != (14, 1)))
 bpy.context.view_layer.update()
 
 # ------------------------------------------------------------------ the chancel: rail, altar, the ankh, reredos, pulpit
@@ -342,7 +342,7 @@ g("stone", bevel(cube("altar_step", ALT_X - .8, -1.9, CH_Z, ALT_X + 1.25, 1.9, C
 alt = make_altar("altar")                                                      # noqa: F821
 alt.location = (ALT_X, 0, CH_Z + .16)
 # the ankh where the cross should be, on the mensa
-ak = make_ankh("ankh")                                                         # noqa: F821
+ak = make_ankh("ankh", Hh=2.3)                                                         # noqa: F821
 ak.location = (ALT_X - .05, 0, CH_Z + .16 + 1.04)
 # the reredos behind: a dark oak screen of seven cusped niches under a cresting, emptied of whatever stood in them
 RX = X_W - .3
@@ -403,19 +403,19 @@ bib = make_book("lectern_bible", .32, .24, .08, open_=1.0, grp="books")       # 
 bib.parent = ld
 bib.rotation_euler = (0, math.radians(-90), 0)
 bib.location = (.0, 0, .025)
-# hanging coronas: iron rings of candle cups on chains down the nave
-for k, x in enumerate((-13.0, -19.5)):
-    zc = 7.5 + (k % 2) * .4
-    g("iron", curve(f"corona_{k}", [(x + 1.1 * math.cos(2 * math.pi * i / 48), 1.1 * math.sin(2 * math.pi * i / 48), zc) for i in range(49)], .03))
-    g("iron", curve(f"corona_{k}_lo", [(x + 1.1 * math.cos(2 * math.pi * i / 48), 1.1 * math.sin(2 * math.pi * i / 48), zc - .14) for i in range(49)], .018))
+# hanging coronas: iron rings of candle cups on long chains down the nave, low over the pews (in the view from the aisle)
+CORONAS = ((-12.5, -2.4, 3.5), (-18.5, 2.6, 4.3))
+for k, (x, CY, zc) in enumerate(CORONAS):
+    g("iron", curve(f"corona_{k}", [(x + 1.1 * math.cos(2 * math.pi * i / 48), CY + 1.1 * math.sin(2 * math.pi * i / 48), zc) for i in range(49)], .03))
+    g("iron", curve(f"corona_{k}_lo", [(x + 1.1 * math.cos(2 * math.pi * i / 48), CY + 1.1 * math.sin(2 * math.pi * i / 48), zc - .14) for i in range(49)], .018))
     for i in range(12):
         a = 2 * math.pi * i / 12
-        cx_, cy_ = x + 1.1 * math.cos(a), 1.1 * math.sin(a)
+        cx_, cy_ = x + 1.1 * math.cos(a), CY + 1.1 * math.sin(a)
         g("iron", lathe(f"corona_{k}_cup_{i}", [(.0, 0), (.025, 0), (.05, .05), (.05, .07), (.04, .07)], (cx_, cy_, zc), (cx_, cy_, zc + 1), 10))
         g("iron", curve(f"corona_{k}_spike_{i}", [(cx_, cy_, zc - .14), (cx_, cy_, zc)], .008))
         if i % 3 == 0:
-            g("iron", curve(f"corona_{k}_chain_{i}", [(cx_, cy_, zc), (x, 0, zc + 2.2)], .007))
-    g("iron", curve(f"corona_{k}_chain", [(x, 0, zc + 2.2), (x, 0, CLER_TOP + 3)], .012))
+            g("iron", curve(f"corona_{k}_chain_{i}", [(cx_, cy_, zc), (x, CY, zc + 2.2)], .007))
+    g("iron", curve(f"corona_{k}_chain", [(x, CY, zc + 2.2), (x, CY, CLER_TOP + 3)], .012))
 # one has fallen: bent on the floor in the aisle, its chain snaked across the flags
 fx = -15.2
 g("iron", curve("corona_fallen", [(fx + 1.0 * math.cos(2 * math.pi * i / 36) * (1 + .12 * math.sin(i * .9)), .25 + .8 * math.sin(2 * math.pi * i / 36), .03 + .05 * max(0, math.sin(i * .5))) for i in range(37)], .03))
@@ -658,6 +658,19 @@ for k in range(60):
         b_ = a + Vector((R.uniform(-.8, .8), R.uniform(-.8, .8), R.uniform(-.5, .5)))
     mid = (a + b_) / 2 + Vector((0, 0, -.04 * (a - b_).length))
     g("web", curve(f"web_{k}", [tuple(a), tuple(mid), tuple(b_)], .0012))
+# the coronas hung with webs: grey strands from the ring up the chains and across between them, sagging, thick with dust
+for ci_, (x, CY, zc) in enumerate(CORONAS):
+    for k in range(70):
+        a1 = R.uniform(0, 6.28)
+        a = Vector((x + 1.1 * math.cos(a1), CY + 1.1 * math.sin(a1), zc))
+        if k % 3 == 0:                                       # up toward the chains' meeting
+            t = R.uniform(.2, .8)
+            b_ = a.lerp(Vector((x, CY, zc + 2.2)), t)
+        else:                                                # across to the ring nearby
+            a2 = a1 + R.uniform(.3, 1.2)
+            b_ = Vector((x + 1.1 * math.cos(a2), CY + 1.1 * math.sin(a2), zc + R.uniform(-.14, .3)))
+        mid = (a + b_) / 2 + Vector((0, 0, -.08 * (a - b_).length - R.uniform(0, .06)))
+        g("web", curve(f"web_corona_{ci_}_{k}", [tuple(a), tuple(mid), tuple(b_)], .0022))
 
 print("BUILT", len(bpy.data.objects), "objects")
 
@@ -729,6 +742,14 @@ vsl = bpy.data.objects.new("vestry_slit", vs_)
 vsl.location = (VX1 - 2.6, CW + .3, 3.9)                 # a shaft through a gap in the boarded window across the shelves
 vsl.rotation_euler = (Vector((SHELF_X + .2, 6.9, 1.4)) - vsl.location).to_track_quat("-Z", "Y").to_euler()
 sc.collection.objects.link(vsl)
+# the ankh catches a shaft from the south clerestory: a narrow warm beam down through the dust onto the altar, the gilt lit
+ANKH_TOP = ak.location + Vector((0, 0, 1.6))
+asd = bpy.data.lights.new("ankh_shaft", "SPOT")
+asd.energy, asd.spot_size, asd.spot_blend, asd.color, asd.shadow_soft_size = float(os.environ.get("ANKH_E", 26000)), math.radians(7), .35, (1.0, .72, .42), .08
+asl = bpy.data.objects.new("ankh_shaft", asd)
+asl.location = (ALT_X + 6.5, -AW - .2, CLER_TOP - .5)
+asl.rotation_euler = (ANKH_TOP - asl.location).to_track_quat("-Z", "Y").to_euler()
+sc.collection.objects.link(asl)
 if not CLAYMODE:
     # dust in the air: a thin volume over the nave so the sun draws shafts
     vol = cube("air", -38, -CW, 0, 4, CW, CLER_TOP, "shell")
@@ -749,16 +770,21 @@ if not CLAYMODE:
 
 # ------------------------------------------------------------------ cameras
 W, Hh = 2560, 1440
-FOV_Y = math.radians(21.2)
-PITCH = math.radians(float(os.environ.get("PITCH", 33)))
+# (the owner: "why the fuck does the cellar open uip in a fucking attick?") both cameras at a man's eye: the nave from
+# just inside the doors, standing in the centre aisle as Blake comes up out of the cellar, looking west down it to the
+# altar and the ankh, near level; the vestry in front of its shelves. The same turn (PITCH) for both; the nave's lens a
+# little wider (a man standing in the room, not a long lens from the roof)
+FOV_Y = FOV_V = math.radians(float(os.environ.get("FOV_V", 21.2)))
+FOV_N = math.radians(float(os.environ.get("FOV_N", 30.0)))
+PITCH = math.radians(float(os.environ.get("PITCH", 2)))
 fwd = Vector((-math.cos(PITCH), 0, -math.sin(PITCH)))
 ROT = fwd.to_track_quat("-Z", "Y")
-NAVE_T = Vector((-22.5, .6, 1.2))
-NAVE_D = float(os.environ.get("NAVE_D", 30.0))
+NAVE_EYE = Vector([float(v) for v in os.environ.get("NAVE_EYE", "-.5,.7,1.75").split(",")])
 VEST_T = Vector((SHELF_X, 7.35, 1.55))
 VEST_D = float(os.environ.get("VEST_D", 6.4))
-CAMS = {"nave": NAVE_T - fwd * NAVE_D, "vestry": VEST_T - fwd * VEST_D}
+CAMS = {"nave": NAVE_EYE, "vestry": VEST_T - fwd * VEST_D}
 CAMS["vestry_open"] = CAMS["vestry"]
+FOVS = {"nave": FOV_N, "vestry": FOV_V, "vestry_open": FOV_V}
 
 
 def make_cam(pos):
@@ -823,6 +849,7 @@ def write_json(k, cam, focus_pt, note):
                 bb = [ch.matrix_world @ Vector(v) for ch in o.children_recursive if ch.type == "MESH" for v in ch.bound_box]
                 c = sum(bb, Vector()) / len(bb)
             pts[nm] = proj(cam, c)
+    pts["vestry_way"] = proj(cam, (VX1 + .1, 7.1, 1.5))           # the doorway in the vestry's screen (the nave's way on)
     j["points"] = pts
     (OUT / f"{k}_camera.json").write_text(json.dumps(j))
     return voids
@@ -832,6 +859,7 @@ stats = {"objects": len(bpy.data.objects), "cams": {k: list(v) for k, v in CAMS.
 for k in ONLY:
     if k not in CAMS:
         continue
+    FOV_Y = FOVS[k]
     cam = make_cam(CAMS[k])
     opened = k == "vestry_open"
     CIPHER.hide_render = opened
@@ -839,7 +867,7 @@ for k in ONLY:
         ch_.hide_render = opened
     door.rotation_euler.z = math.radians(-82) if opened else 0     # swung in toward the room, hinged at its south edge
     bpy.context.view_layer.update()
-    voids = write_json(k, cam, NAVE_T if k == "nave" else VEST_T, k)
+    voids = write_json(k, cam, (ak.location + Vector((0, 0, 1.2))) if k == "nave" else VEST_T, k)
     sc.render.filepath = str(OUT / f"{k}_{'clay' if CLAYMODE else 'render'}.png")
     sc.render.image_settings.file_format = "PNG"
     bpy.ops.render.render(write_still=True)
@@ -876,6 +904,10 @@ if os.environ.get("GLB", "0") == "1":
                     o.modifiers.remove(m)
             o.data.materials.clear()
             o.data.materials.append(CLAY)
+    # a card far behind the apse and up past the clerestory, so what the renders saw through the empty lancets (the
+    # evening outside) has something to land on
+    cube("backdrop_west", X_W - AW - 9, -30, -1, X_W - AW - 8.5, 30, 40, "room")
+    cube("backdrop_up", -60, -30, CLER_TOP + 8, 20, 30, CLER_TOP + 8.5, "room")
     static = [o for o in bpy.data.objects if o.type == "MESH" and not kept(o)]
     for o in static:
         mw = o.matrix_world.copy()

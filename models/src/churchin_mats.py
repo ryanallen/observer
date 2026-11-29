@@ -210,7 +210,7 @@ MATS = {
     "oak_dark": m_tex("ci_oak_dark", "pew_wood.png", 1.1, (.75, .56, .4), .5, .12, kind=None, coat=.2, dust=.85),
     "pine": m_tex("ci_pine", "pew_wood.png", 1.0, (.8, .7, .55), .7, .15),
     "boards": m_tex("ci_boards", "pew_wood.png", .9, (.6, .58, .55), .85, .3, dust=.6),
-    "sheet": m_tex("ci_sheet", "dust_sheet.png", 1.2, (1, 1, 1), .95, .25, dust=.8),
+    "sheet": m_tex("ci_sheet", "dust_sheet.png", 1.2, (1.3, 1.27, 1.2), .95, .25, dust=.5),
     "brass": m_brass_old("ci_brass"),
     "iron": m_paint("ci_iron", (.03, .028, .026), .7, "blackpaint"),          # noqa: F821
     "glass": m_glass_dirty("ci_glass"),
@@ -224,7 +224,7 @@ MATS = {
     "rubble": m_tex("ci_rubble", "plaster_grime.png", 2.0, (.9, .86, .8), .9, .4, dust=.6),
     "shard": m_glass_dirty("ci_shard"),
     "bone": mat("ci_bone", (.6, .55, .45), .7),                               # noqa: F821
-    "web": mat("ci_web", (.22, .22, .21), .95),                                # noqa: F821
+    "web": mat("ci_web", (.42, .41, .39), .95),                                # noqa: F821
     "dark": mat("ci_dark", (.012, .011, .01), .9),                            # noqa: F821
 }
 MATS["iron"] = heavy_dust(MATS["iron"], .7)
@@ -246,5 +246,5 @@ for o in bpy.data.objects:
         o["seed"] = (zlib.crc32(r_.name.encode()) % 10007) / 10007.0
 for o in G["web"]:                                                            # noqa: F821
     o.visible_shadow = False
-    o.data.bevel_depth = .0005
+    o.data.bevel_depth = .0016 if "corona" in o.name else .0005
 print("MATS", len(MATS))

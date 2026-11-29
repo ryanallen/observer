@@ -1,6 +1,7 @@
 // Inside the Starry Wisdom church (P.1.7): the nave buried in dust, the ankh on the altar where the cross should be, the
 // vestry with the forbidden books, the record book in cipher and the hidden door in the shelving. One finished Blender
-// scene (models/src/build_churchin.py) rendered from two cameras with the same turn (nave, vestry) and once more with the
+// scene (models/src/build_churchin.py) rendered from two cameras at a man's eye with the same turn (nave, vestry; each its
+// own lens) and once more with the
 // book gone and the door open (vestry_open), projected on the room's own model (models/web/churchin/churchin.glb), a
 // tilt-shift diorama the pointer is the lens of, as on the moor.
 //
@@ -27,6 +28,9 @@ const SHIFT_ROOM = .045;   // the pointer's shift, as a share of the view kept f
 const TOMES = ['forbidden_necronomicon', 'forbidden_eibon', 'forbidden_unaussprechlichen', 'forbidden_goules'];
 const TOME_DUR = 3.2;      // seconds: up and open (.25), held wavering, shut and back (.3)
 const ss = (x, a, b) => THREE.MathUtils.smoothstep(x, a, b);
+// the doorway in the vestry's oak screen, as the nave's camera (a man standing in the aisle inside the doors) sees it
+// between the piers: the way on to the vestry (Blender (-23.9, 7.1, 1.5); three's (x, z, -y))
+const WAY = new THREE.Vector3(-23.9, 1.5, -7.1);
 
 export function createChurchIn(canvas, { onEvent } = {}) {
   const mobile = matchMedia('(pointer: coarse)').matches;
@@ -334,17 +338,24 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     // the move: the view pushes in on the nave toward the vestry's screen (staying where the nave's render saw), a blink
     // of dark, then the vestry, settling back the last little way; then, going down, on into the hidden doorway
     const fwdV = new THREE.Vector3(0, 0, -1).applyQuaternion(cams.vest.q);
-    const toV = cams.vest.pos.clone().sub(cams.nave.pos), push = ss(m, 0, .5);
-    const pos = m < .5 ? cams.nave.pos.clone().addScaledVector(toV, .18 * push * push) : cams.vest.pos.clone().addScaledVector(fwdV, .5 * (1 - ss(m, .5, 1)));
+    // (from the man's eye in the aisle the nave is a zoom on the screen's doorway between the piers, the eye standing
+    // still, so nothing opens up that the render never saw behind the piers and the pews)
+    const push = ss(m, 0, .5), zk = m < .5 ? 1 + 2.4 * push * push : 1;
+    const pos = m < .5 ? cams.nave.pos.clone() : cams.vest.pos.clone().addScaledVector(fwdV, .5 * (1 - ss(m, .5, 1)));
     paintU.dim.value = m < .5 ? 1 - ss(m, .36, .5) : ss(m, .5, .66);
     if (st.descend > 0 && door) { const into = door.c.clone().add(new THREE.Vector3(.4, -.3, 0)); pos.lerp(into, ss(st.descend, 0, .35) * .8); }
     const d = pos.distanceTo(cams.vest.pos) + 4, n = Math.max(.05, Math.min(1, d * .05)), f = R + 60;
-    const P = cams.vest.P.clone(), pe = P.elements; pe[10] = -(f + n) / (f - n); pe[14] = -2 * f * n / (f - n);
+    // each render's own lens (the nave's wider, a man standing in the room; the vestry's longer), switched in the blink
+    const P = (m < .5 ? cams.nave : cams.vest).P.clone(), pe = P.elements; pe[10] = -(f + n) / (f - n); pe[14] = -2 * f * n / (f - n);
     camera.matrixWorld.compose(pos, cams.vest.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     const win = windowFor(), foc = (m < .5 ? cams.nave : cams.vest).j.focus || [1280, 720];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
     const cx = Math.max(-lx, Math.min(lx, foc[0] / 2560 * 2 - 1)) * 0 + view.x * win.hx * SHIFT_ROOM, cy = -view.y * win.hy * SHIFT_ROOM;
     const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
+    if (zk > 1) {   // the zoom: about the doorway, which drifts to the middle as it grows
+      const w = WAY.clone().applyMatrix4(paintU.naveVP.value);
+      T.premultiply(new THREE.Matrix4().set(zk, 0, 0, w.x * (1 - push - zk), 0, zk, 0, w.y * (1 - push - zk), 0, 0, 1, 0, 0, 0, 0, 1));
+    }
     camera.projectionMatrix.copy(T.multiply(P)); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); camera.near = n; camera.far = f;
     // which render: the nave's until well into the move, the vestry's from there (it sees the shelves far sharper)
     paintU.vestK.value = m >= .5 ? 1 : 0;
@@ -373,7 +384,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     // (the owner: "when im in the window something should be pulsing i interact with next") the other things that call,
     // each throbbing on the heartbeat until the pointer rests on it: in the nave the way on to the vestry (2), in the
     // vestry once the book is gone the open hidden door (3)
-    { const p = st.cue === 2 ? cams.vest.pos.clone().addScaledVector(fwdV, 6) : st.cue === 3 && door ? door.c.clone() : null;
+    { const p = st.cue === 2 ? WAY.clone() : st.cue === 3 && door ? door.c.clone() : null;
       if (p) { const c = scr(p); cueAt = c; lensU.cue.value = st.pulse; lensU.cuePx.value.set(c.x * pr, c.y * pr, Math.max(34, Math.min(W, H) * .05) * pr); }
       else if (st.cue !== 1) cueAt = null; }
     st.pulse *= Math.exp(-dt * 2.2);
@@ -432,7 +443,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     if (cipher) o.cipher = scr(cipher.o.position.clone().add(new THREE.Vector3(0, .2, 0)));
     if (door) o.door = scr(door.c);
     o.tomes = tomes.map(t => scr(t.c));
-    o.vestry = scr(cams.vest.pos.clone().add(new THREE.Vector3(0, 0, -1).applyQuaternion(cams.vest.q).multiplyScalar(6)));
+    o.vestry = scr(WAY);
     if (cueAt) o.cue = { x: cueAt.x, y: cueAt.y };
     return o;
   };
