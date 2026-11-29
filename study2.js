@@ -21,6 +21,7 @@ const PIECES = [
   // the cat: wakes, lifts its head high and looks round, its ears twitch, a big slow swish of the tail, a long stretch
   // with its front paws out and a yawn, then curls back down as it was. While it plays it is the 3D cat in black fur
   { name: 'cat', dur: 3.4, anim: (a, J, P) => {
+    if (P.rig) { P.rig(a); return; }
     if (P.fur) P.fur(Math.min(1, a / .06, (1 - a) / .06));
     const head = J('cat_head'), lift = bump(a, .02, .9), stretch = bump(a, .42, .82);
     turn(head, 0, .9 * Math.sin(a * 2.4 * Math.PI) * bump(a, .08, .45), 1.0 * lift + .5 * stretch);
@@ -125,6 +126,8 @@ export function createStudy(canvas, { onEvent } = {}) {
   // the field glasses' own model (17's, textured: brass, leather, the eyecups, the glass), placed in the room already
   const glassesLoad = loader.loadAsync(keyed('models/web/study_glasses.glb')).catch(() => null);
   const hoverLoad = loader.loadAsync(keyed('models/web/study_hover.glb')).catch(() => null);
+  const catLoad = loader.loadAsync(keyed('models/web/study_cat.glb')).catch(() => null);
+  const nocatLoad = new THREE.TextureLoader().loadAsync(keyed(BASE + 'wide_nocat_paint_2x.webp')).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; }).catch(() => null);
   const farLoad = Promise.all([json(BASE + 'far_camera.json'), tex(BASE + 'far_paint.webp')]).catch(() => null);
   const ready = Promise.all([loader.loadAsync(keyed(BASE + 'study.glb')), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint_2x.webp'), glassesLoad, farLoad, hoverLoad]).then(([g, wj, cj, paint, gg, far, hv]) => {
     paintU.paint.value = paint;
@@ -164,6 +167,7 @@ export function createStudy(canvas, { onEvent } = {}) {
       p.J = name => p.rest.get(name); p.P = { own: () => {} };
       if (p.name === 'clock') clockExtras(p, o);
       if (p.name === 'cat' && hv) catFur(p, o, hv.scene);
+      if (p.name === 'cat') catLoad.then(cg => cg && catRig(p, o, cg));
       const bb = new THREE.Box3().setFromObject(o); p.centre = bb.getCenter(new THREE.Vector3()); p.radius = Math.max(.05, bb.getSize(new THREE.Vector3()).length() / 2); }
     if (gg) {
       // the textured glasses in place of the clay ones; up close they are themselves, lit by the window and the room;
@@ -455,6 +459,29 @@ export function createStudy(canvas, { onEvent } = {}) {
     const meshes = []; cat.traverse(x => { if (x.isMesh) meshes.push(x); });
     p.P.fur = k => { furU.furK.value = k; for (const x of meshes) x.material = k > 0 ? fur : roomMat; };
     p.P.own = () => {};
+  }
+  // the cat itself (console 15: clay, Rigify, five actions): asleep it is the painting's cat; woken it is this black cat,
+  // which wakes, stands, takes a long stretch with its tail swishing, lies back down and curls up as it was
+  function catRig(p, stand, cg) {
+    const cat = cg.scene; scene.add(cat); cat.visible = false;
+    const fur = new THREE.MeshPhysicalMaterial({ color: 0x141110, roughness: .62, metalness: 0, sheen: .7, sheenColor: new THREE.Color(.42, .34, .28), sheenRoughness: .45, envMapIntensity: 1.3 });
+    cat.traverse(x => { if (x.isMesh) { x.material = fur; x.frustumCulled = false; } });
+    const mixer = new THREE.AnimationMixer(cat), act = {}; for (const c of cg.animations) { const a = mixer.clipAction(c); a.play(); a.enabled = true; a.setEffectiveWeight(0); act[c.name] = { a, d: c.duration }; }
+    const standMeshes = []; stand.traverse(x => { if (x.isMesh) standMeshes.push(x); });
+    // the sequence: wake, stand, stretch, stand back down, curl back up (the last two played backwards)
+    const SEQ = [['wake', 1], ['stand', 1], ['stretch', 1], ['stand', -1], ['wake', -1]].filter(([n]) => act[n]);
+    const total = SEQ.reduce((t, [n]) => t + act[n].d, 0) + .4;
+    p.dur = total;
+    p.P.rig = a => {
+      const on = a > 0 && a < 1; cat.visible = on; for (const x of standMeshes) x.visible = !on;
+      if (nocat) paintU.paint.value = on ? nocat : paintMain;
+      let t = a * total - .2; for (const k in act) act[k].a.setEffectiveWeight(0);
+      if (t < 0) t = 0;
+      for (const [n, dir] of SEQ) { const d = act[n].d; if (t <= d || n === SEQ[SEQ.length - 1][0] && dir === SEQ[SEQ.length - 1][1]) { const A = act[n].a; A.setEffectiveWeight(1); A.time = dir > 0 ? Math.min(t, d) : Math.max(0, d - Math.min(t, d)); break; } t -= d; }
+      if (act.tail_swish) { const A = act.tail_swish.a; A.setEffectiveWeight(on ? 1 : 0); A.time = (a * total) % act.tail_swish.d; }
+      mixer.update(0);
+    };
+    let nocat = null, paintMain = paintU.paint.value; nocatLoad.then(t => { nocat = t; paintMain = paintU.paint.value; });
   }
   // the clock's door, which the painting shows shut: a panel over the case's front wearing the painting's own pixels of
   // it, hung on its edge; behind it, when it opens, the dark inside of the case and the pendulum, brass. While the clock
