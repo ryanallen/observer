@@ -1153,7 +1153,7 @@ CLOSE_DIST = (2 * G.CUP_R) / CLOSE_FIT / (2 * math.tan(FOV_Y / 2))
 CLOSE_POS = EYE - LOOK * CLOSE_DIST
 CLOSE_ROT = LOOK.to_track_quat("-Z", "Y")
 ROT = fwd.to_track_quat("-Z", "Y")
-FAR_POS = Vector((15.669256, 16.423681, 16.321613))                 # the far camera exactly where the page has it
+FAR_POS = Vector((10.001414, 10.780301, 11.507008))                 # the page's resting camera (owner: "zoomed in more by default"): on its close->wide line at 1.3x the wide camera's distance from the eyepiece
 
 
 def make_cam(pos, fov_y=FOV_Y, ortho=None, w=W, h=Hh, rot=ROT, near=.005):
@@ -1384,7 +1384,7 @@ if os.environ.get("GLB", "0") == "1":
             return True                                              # too small to carry the painting: it lands on what is under it
         if o.type == "MESH" and o.name not in ("ground_near",):
             bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
-            return any(abs(p_.x) > 45 or abs(p_.y) > 45 for p_ in bb)
+            return any(abs(p_.x) > 90 or abs(p_.y) > 90 for p_ in bb)   # the neighbours across the streets stay: the far painting shows them
         return False
     KEEPN = ("field_glasses", "eyepiece_center", "cat", "clock", "desk_page")
     gone = set()
@@ -1395,15 +1395,59 @@ if os.environ.get("GLB", "0") == "1":
         if q is not None:
             bpy.data.objects.remove(q, do_unlink=True)
     gn = bpy.data.objects.get("ground_near")
-    if gn:                                                           # the garden's ground cut down to 90 m round the house
+    if gn:                                                           # the ground cut down to 180 m round the house
         for v in gn.data.vertices:
-            v.co.x = max(-45, min(45, v.co.x))
-            v.co.y = max(-45, min(45, v.co.y))
+            v.co.x = max(-90, min(90, v.co.x))
+            v.co.y = max(-90, min(90, v.co.y))
+    for o in [o for o in bpy.data.objects if o.name.startswith(("out_weeds", "out_print_", "out_icicle", "out_tree_"))]:
+        bpy.data.objects.remove(o, do_unlink=True)                   # in the renders only: too fine to carry the painting (the trees,
+        # 19k vertices each, land on the snow behind them: from the resting camera, the far render's own, that is exact)
     for o in bpy.data.objects:
         if o.type in ("MESH", "CURVE"):
             o.data.materials.clear()
             o.data.materials.append(CLAY)
+    # everything the page never names is one mesh (it only wears the painting): fewer nodes, far smaller and one draw
+    # call; the named pieces (the glasses, the cat, the clock, the desk page) keep their own nodes. Positions stay exact
+    # floats (joining bakes each object's transform into its vertices, as the exporter would)
+    def _kept(o):
+        return any(q.name.startswith(KEEPN) for q in [o] + list(_parents(o)))
+    _dg = bpy.context.evaluated_depsgraph_get()
+    for o in [o for o in bpy.data.objects if o.type == "CURVE" and not _kept(o)]:
+        me_ = bpy.data.meshes.new_from_object(o.evaluated_get(_dg))
+        mo = bpy.data.objects.new(o.name + "_m", me_)
+        sc.collection.objects.link(mo)
+        mo.matrix_world = o.matrix_world.copy()
+        bpy.data.objects.remove(o, do_unlink=True)
+    _static = [o for o in bpy.data.objects if o.type == "MESH" and not _kept(o)]
+    if os.environ.get("GLBSTATS"):
+        _grp = {}
+        for o in _static:
+            g_ = "".join(c for c in o.name.split(".")[0] if not c.isdigit()).rstrip("_")
+            _grp[g_] = _grp.get(g_, 0) + len(o.data.vertices)
+        for g_, n_ in sorted(_grp.items(), key=lambda t: -t[1])[:25]:
+            print("GLBGRP", g_, n_)
+        _dg2 = bpy.context.evaluated_depsgraph_get()
+        for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+            n_ = len(o.evaluated_get(_dg2).data.vertices)
+            if n_ > 3000:
+                print("GLBBIG", o.name, len(o.data.vertices), "evaluated", n_, "kept" if _kept(o) else "", [m.type for m in o.modifiers])
+    for o in _static:
+        mw = o.matrix_world.copy()
+        o.parent = None
+        o.matrix_world = mw
+        o.modifiers.clear()                                          # the export never applied them (export_apply=False)
+        if o.data.users > 1:
+            o.data = o.data.copy()
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in _static:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = _static[0]
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.ops.object.join()
+    bpy.context.view_layer.objects.active.name = "room"
+    for o in [o for o in bpy.data.objects if o.type == "EMPTY" and not _kept(o) and not o.children]:
+        bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.export_scene.gltf(filepath=str(ROOT / "study_render.glb"), export_format="GLB", export_apply=False, export_yup=True,
-                              export_materials="NONE", export_normals=False)
+                              export_materials="NONE", export_normals=False, export_texcoords=False, export_vertex_color="NONE")   # positions only: the page needs nothing else
     print("GLB", sum(1 for o in bpy.data.objects if o.type == "MESH"), "meshes")
 print("=== STUDY RENDER ===", json.dumps({k: v for k, v in stats.items() if k != "proj"}))

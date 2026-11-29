@@ -310,8 +310,9 @@ export function createStudy(canvas, { onEvent } = {}) {
   const focusT = makeFocus(renderer);
   const post = new THREE.Scene(); post.add(lens); const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  // the move ends past the painting's own camera, the same straight line on out, until the whole room is a miniature in
-  // the frame, its cut walls and floor and the house round it: END times the painting's distance
+  // the move ends past the painting's own camera, the same straight line on out, at the far render's camera (1.3 times
+  // the painting's distance: the owner, "zoomed in more by default dont zoom out so much its pretty in there"), the room
+  // filling the frame as a miniature with its cut walls, a little of the garden round it
   const END_ASKED = +new URLSearchParams(location.search).get('end') || 0;
   const path = { R: 146, k0: 0, kEnd: 1 };
   // the view's window into the painting's lens: the screen's shape inside 16:9, with room kept round it for the shift
@@ -423,7 +424,7 @@ export function createStudy(canvas, { onEvent } = {}) {
       const pr2 = renderer.getPixelRatio(), ppm = Math.abs(camera.projectionMatrix.elements[5]) * H * pr2 / 2 / Math.max(.05, -vz.z);
       lensU.firePx.value.set((c.x * .5 + .5) * W * pr2, (1 - (c.y * .5 + .5)) * H * pr2, c.z < 1 && -vz.z > 0 ? ppm : 0); lensU.fireZ.value = -vz.z;
       lensU.time.value = time; lensU.fireOn.value = THREE.MathUtils.smoothstep(st.out, .25, .5); }
-    if (cams.far) { const dw = cams.wide.pos.distanceTo(eye); paintU.farK.value = THREE.MathUtils.smoothstep(d, dw * 1.02, dw * 1.4); }
+    if (cams.far) { const dw = cams.wide.pos.distanceTo(eye), de = cams.far.pos.distanceTo(eye); paintU.farK.value = THREE.MathUtils.smoothstep(d, dw * 1.02, dw + (de - dw) * .97); }   // all the far render's by the rest, which is its own camera
     paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
     animate(dt);
     lensU.atRoom.value = atRoom; lensU.focusZ.value = zc; lensU.macro.value = 1 - THREE.MathUtils.smoothstep(d, .25, 1.6);
@@ -463,30 +464,66 @@ export function createStudy(canvas, { onEvent } = {}) {
     p.P.fur = k => { furU.furK.value = k; for (const x of meshes) x.material = k > 0 ? fur : roomMat; };
     p.P.own = () => {};
   }
-  // the cat itself (console 15: clay, Rigify, five actions): asleep it is the painting's cat; woken it is this black cat,
-  // which wakes, stands, takes a long stretch with its tail swishing, lies back down and curls up as it was
+  // the cat itself (console 15: clay, Rigify, five actions): asleep it is the render's cat; woken it is this black cat,
+  // which wakes, stands, takes a long stretch with its tail swishing, lies back down and curls up as it was. At either
+  // end it wears the render's own pixels of itself (the plate with the cat, laid on from the render's camera, the same
+  // pose), so the swap to and from the no-cat plate cannot be seen; in between it is black fur lit like the render:
+  // the floor lamp's warm light from above, the fire's orange from the hearth, a soft sheen at its edges
   function catRig(p, stand, cg) {
     const cat = cg.scene; scene.add(cat); cat.visible = false;
-    const fur = new THREE.MeshPhysicalMaterial({ color: 0x141110, roughness: .62, metalness: 0, sheen: .7, sheenColor: new THREE.Color(.42, .34, .28), sheenRoughness: .45, envMapIntensity: 1.3 });
+    const fur = new THREE.MeshPhysicalMaterial({ color: 0x0e0b09, roughness: .7, metalness: 0, sheen: .5, sheenColor: new THREE.Color(.14, .095, .07), sheenRoughness: .45, envMapIntensity: .25 });
+    const catU = { plateK: { value: 1 }, catWide: { value: null }, catFar: { value: null } };
+    fur.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, catU, { wideVP: paintU.wideVP, farVP: paintU.farVP, farK: paintU.farK });
+      sh.vertexShader = 'varying vec3 vCw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vCw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform sampler2D catWide, catFar; uniform mat4 wideVP, farVP; uniform float plateK, farK; varying vec3 vCw;\n' + sh.fragmentShader.replace('#include <colorspace_fragment>', `
+        { vec4 a_ = wideVP * vec4(vCw, 1.0); vec3 pc = texture2D(catWide, a_.xy / a_.w * .5 + .5).rgb;
+          vec4 b_ = farVP * vec4(vCw, 1.0); vec3 fc = texture2D(catFar, b_.xy / b_.w * .5 + .5).rgb;
+          pc = mix(pc, fc, farK);
+          // this pass writes its colour as is (no sRGB encode on the way out), as the room's plate is: so the fur's light,
+          // worked out linear, is encoded here (and graded to the render's cat), and the render's pixels go in untouched
+          gl_FragColor.rgb = mix(pow(max(gl_FragColor.rgb, 0.0), vec3(1.0 / 2.2)) * vec3(.72, .58, .66), pc, plateK); gl_FragColor.a = 0.0; }
+        #include <colorspace_fragment>`);
+    };
     cat.traverse(x => { if (x.isMesh) { x.material = fur; x.frustumCulled = false; } });
+    // the room's light on it, only while it is up (nothing else in the room is lit by these): three's coordinates
+    // from the Blender scene (x, z, -y): the floor lamp's bulb, the fire in the grate
+    const lamp = new THREE.PointLight(0xffb070, 0, 4, 2); lamp.position.set(1.05, 1.42, .1);
+    const fire = new THREE.PointLight(0xff7a30, 0, 5, 2); fire.position.set(.85, .42, 2.0);
+    scene.add(lamp, fire);
     const mixer = new THREE.AnimationMixer(cat), act = {}; for (const c of cg.animations) { const a = mixer.clipAction(c); a.play(); a.enabled = true; a.setEffectiveWeight(0); act[c.name] = { a, d: c.duration }; }
     const standMeshes = []; stand.traverse(x => { if (x.isMesh) standMeshes.push(x); });
     // the sequence: wake, stand, stretch, stand back down, curl back up (the last two played backwards)
     const SEQ = [['wake', 1], ['stand', 1], ['stretch', 1], ['stand', -1], ['wake', -1]].filter(([n]) => act[n]);
     const total = SEQ.reduce((t, [n]) => t + act[n].d, 0) + .4;
     p.dur = total;
+    // it lies still for .2 s at each end: there the render's pixels give way to the fur (and come back), and the room
+    // keeps the plate with the cat (its shadow on the rug) until it moves
+    const STILL = .2 / total, FADE = STILL;
     p.P.rig = a => {
-      const on = a > 0 && a < 1; cat.visible = on; for (const x of standMeshes) x.visible = !on;
-      if (nocat) paintU.paint.value = on ? nocat : paintMain;
-      if (farNocat) paintU.farPaint.value = on ? farNocat : farMain;
+      const on = a > 0 && a < 1, moving = a > STILL && a < 1 - STILL; cat.visible = on; for (const x of standMeshes) x.visible = !on;
+      if (nocat) paintU.paint.value = moving ? nocat : paintMain;
+      if (farNocat) paintU.farPaint.value = moving ? farNocat : farMain;
+      const k = 1 - Math.min(1, a / FADE, (1 - a) / FADE); catU.plateK.value = nocat ? Math.max(0, Math.min(1, k)) : 0;
+      catU.catWide.value = paintMain; catU.catFar.value = farMain || paintMain;
+      lamp.intensity = on ? .9 : 0; fire.intensity = on ? .6 : 0;
       let t = a * total - .2; for (const k in act) act[k].a.setEffectiveWeight(0);
       if (t < 0) t = 0;
       for (const [n, dir] of SEQ) { const d = act[n].d; if (t <= d || n === SEQ[SEQ.length - 1][0] && dir === SEQ[SEQ.length - 1][1]) { const A = act[n].a; A.setEffectiveWeight(1); A.time = dir > 0 ? Math.min(t, d) : Math.max(0, d - Math.min(t, d)); break; } t -= d; }
-      if (act.tail_swish) { const A = act.tail_swish.a; A.setEffectiveWeight(on ? 1 : 0); A.time = (a * total) % act.tail_swish.d; }
+      if (act.tail_swish) { const A = act.tail_swish.a; A.setEffectiveWeight(on ? 1 - catU.plateK.value : 0); A.time = (a * total) % act.tail_swish.d; }
       mixer.update(0);
     };
-    let nocat = null, farNocat = null, paintMain = paintU.paint.value, farMain = paintU.farPaint.value;
-    ready.then(nocatLoad).then(([w, f]) => { spare.push(w, f, paintU.paint.value, paintU.farPaint.value); nocat = w; farNocat = f; paintMain = paintU.paint.value; farMain = paintU.farPaint.value; });
+    // the no-cat plates (1.7 MB) only for a viewer who goes for the cat: fetched when the pointer first comes near it,
+    // uploaded to the GPU at once so the swap never stalls; until then the live cat plays over the render
+    let nocat = null, farNocat = null, paintMain = paintU.paint.value, farMain = paintU.farPaint.value, asked = false;
+    p.P.prefetch = () => {
+      if (asked) return; asked = true;
+      ready.then(nocatLoad).then(([w, f]) => {
+        if (!w || !f) return;
+        renderer.initTexture(w); renderer.initTexture(f);
+        spare.push(w, f, paintU.paint.value, paintU.farPaint.value); nocat = w; farNocat = f; paintMain = paintU.paint.value; farMain = paintU.farPaint.value;
+      });
+    };
   }
   // the clock's door, which the painting shows shut: a panel over the case's front wearing the painting's own pixels of
   // it, hung on its edge; behind it, when it opens, the dark inside of the case and the pendulum, brass. While the clock
@@ -521,6 +558,7 @@ export function createStudy(canvas, { onEvent } = {}) {
       const e = p.centre.clone().add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(p.radius)).project(camera);
       const r = Math.max(16, Math.abs((e.x - c.x) * .5 * W) * .55);   // inside the thing itself, not its neighbours
       const over = pointerActive && st.out >= 1 && Math.hypot(px - cx, py - cy) < r;
+      if (p.P && p.P.prefetch && pointerActive && st.out > .9 && Math.hypot(px - cx, py - cy) < r * 3) p.P.prefetch();
       if (over && !p.was && p.t < 0) p.t = 0;
       p.was = over;
       if (p.t >= 0) {
