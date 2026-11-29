@@ -310,9 +310,9 @@ export function createStudy(canvas, { onEvent } = {}) {
   const focusT = makeFocus(renderer);
   const post = new THREE.Scene(); post.add(lens); const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  // the move ends past the painting's own camera, the same straight line on out, at the far render's camera (1.3 times
-  // the painting's distance: the owner, "zoomed in more by default dont zoom out so much its pretty in there"), the room
-  // filling the frame as a miniature with its cut walls, a little of the garden round it
+  // the move ends on the same straight line at the far render's camera, 0.88 times the painting's distance (the owner:
+  // "zoomed in more by default dont zoom out so much its pretty in there", then "if u already did do more"): the room's
+  // inside fills the frame, its wall tops at the edges, still a miniature from above
   const END_ASKED = +new URLSearchParams(location.search).get('end') || 0;
   const path = { R: 146, k0: 0, kEnd: 1 };
   // the view's window into the painting's lens: the screen's shape inside 16:9, with room kept round it for the shift
@@ -424,7 +424,12 @@ export function createStudy(canvas, { onEvent } = {}) {
       const pr2 = renderer.getPixelRatio(), ppm = Math.abs(camera.projectionMatrix.elements[5]) * H * pr2 / 2 / Math.max(.05, -vz.z);
       lensU.firePx.value.set((c.x * .5 + .5) * W * pr2, (1 - (c.y * .5 + .5)) * H * pr2, c.z < 1 && -vz.z > 0 ? ppm : 0); lensU.fireZ.value = -vz.z;
       lensU.time.value = time; lensU.fireOn.value = THREE.MathUtils.smoothstep(st.out, .25, .5); }
-    if (cams.far) { const dw = cams.wide.pos.distanceTo(eye), de = cams.far.pos.distanceTo(eye); paintU.farK.value = THREE.MathUtils.smoothstep(d, dw * 1.02, dw + (de - dw) * .97); }   // all the far render's by the rest, which is its own camera
+    if (cams.far) {                                         // all the far render's by the rest, which is its own camera
+      // a far camera nearer than the wide one sees all the way in: hand over early, close by the desk where the macro
+      // blur hides the two renders crossing, so nothing is ever doubled out in the room
+      const dw = cams.wide.pos.distanceTo(eye), de = cams.far.pos.distanceTo(eye);
+      const [a0, a1] = de > dw ? [dw * 1.02, dw + (de - dw) * .97] : [de * .3, de * .42];
+      paintU.farK.value = THREE.MathUtils.smoothstep(d, a0, a1); }
     paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
     animate(dt);
     lensU.atRoom.value = atRoom; lensU.focusZ.value = zc; lensU.macro.value = 1 - THREE.MathUtils.smoothstep(d, .25, 1.6);

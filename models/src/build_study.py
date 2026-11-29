@@ -959,6 +959,8 @@ _root.scale = (CHURCH_SCALE,) * 3
 bpy.context.view_layer.update()
 print("CHURCH", tuple(round(v, 1) for v in CB), "aim", tuple(CHURCH_AIM))
 exec(compile((SRC_DIR / "study_outside.py").read_text(encoding="utf8"), "study_outside", "exec"))
+if os.environ.get("HOUSES", "0") == "1":                            # the modelled neighbours, stone walls and portico (study_houses.py)
+    exec(compile((SRC_DIR / "study_houses.py").read_text(encoding="utf8"), "study_houses", "exec"))
 exec(compile((SRC_DIR / "study_outside2.py").read_text(encoding="utf8"), "study_outside2", "exec"))
 # ------------------------------------------------------------------ the view out: a clay picture of the lower town, Federal Hill and the church,
 # set up behind each window square to the camera ray, and seen only through the glass (Light Path: transparent depth > 0)
@@ -1153,7 +1155,7 @@ CLOSE_DIST = (2 * G.CUP_R) / CLOSE_FIT / (2 * math.tan(FOV_Y / 2))
 CLOSE_POS = EYE - LOOK * CLOSE_DIST
 CLOSE_ROT = LOOK.to_track_quat("-Z", "Y")
 ROT = fwd.to_track_quat("-Z", "Y")
-FAR_POS = Vector((10.001414, 10.780301, 11.507008))                 # the page's resting camera (owner: "zoomed in more by default"): on its close->wide line at 1.3x the wide camera's distance from the eyepiece
+FAR_POS = Vector((6.042576, 6.989348, 8.039291))                    # the page's resting camera (owner: "zoomed in more by default", then "if u already did do more"): on its close->wide line at 0.88x the wide camera's distance from the eyepiece
 
 
 def make_cam(pos, fov_y=FOV_Y, ortho=None, w=W, h=Hh, rot=ROT, near=.005):
@@ -1268,7 +1270,7 @@ def hide_for(view, nocat=False):
         for o in bpy.data.objects:
             if o.get("tag") in ("ext", "view") or o.name.startswith("board_") or o.name == "floor_slab":
                 o.hide_render = True
-    if view in ("top", "far", "close", "church", "fire"):                      # the view cards only work square-on from the wide camera
+    if view in ("top", "far", "close", "church", "fire", "check"):             # the view cards only work square-on from the wide camera
         for o in bpy.data.objects:
             if o.get("tag") == "view":
                 o.hide_render = True
@@ -1309,6 +1311,10 @@ VIEWS = {
     "top": dict(pos=Vector((0, 0, 30)), ortho=7.8, rot=Vector((0, 0, -1)).to_track_quat("-Z", "Y"), w=1500, h=1000),
     "side": dict(pos=Vector((30, 0, 1.45)), ortho=7.2, rot=Vector((-1, 0, 0)).to_track_quat("-Z", "Y"), w=1500, h=1000),
 }
+if os.environ.get("CHECKCAM"):                                        # a look at anything: CHECKCAM="x,y,z;tx,ty,tz;fov_deg" (Blender coords)
+    _a, _t, _f = os.environ["CHECKCAM"].split(";")
+    _pa, _pt = Vector([float(v) for v in _a.split(",")]), Vector([float(v) for v in _t.split(",")])
+    VIEWS["check"] = dict(pos=_pa, rot=(_pt - _pa).to_track_quat("-Z", "Y"), fov=math.radians(float(_f)), w=1600, h=900)
 ONLY = os.environ.get("ONLY", "close,wide,far").split(",")
 for name in [n_ for n_ in ONLY if n_ in VIEWS]:
     v = VIEWS[name]
@@ -1317,7 +1323,7 @@ for name in [n_ for n_ in ONLY if n_ in VIEWS]:
                    near=.005 if name == "close" else (.02 if name == "church" else .1))
     stats["proj"][name] = {kk: proj(cam, p) for kk, p in PTS.items()}
     sc.render.image_settings.file_format, sc.render.image_settings.color_depth = "PNG", "8"
-    sc.render.filepath = str(OUT / (f"{name}_render.png" if name in ("wide", "close", "far", "church", "fire") else f"{name}.png"))
+    sc.render.filepath = str(OUT / (f"{name}_render.png" if name in ("wide", "close", "far", "church", "fire") else f"{name}.png"))   # check -> check.png
     bpy.ops.render.render(write_still=True)
     if name in ("wide", "close", "far"):
         fp = EYE if name == "close" else Vector((D["x1"] - .3, -1.0, dz))
