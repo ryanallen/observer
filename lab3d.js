@@ -318,12 +318,19 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
+      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB; uniform vec4 cropRect;
+      // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
+      vec3 boxPx(sampler2D full, sampler2D crop, float has, vec2 uv) {
+        vec2 c = (uv - cropRect.xy) / (cropRect.zw - cropRect.xy);
+        if (has > .5 && c.x >= 0.0 && c.y >= 0.0 && c.x <= 1.0 && c.y <= 1.0) return texture2D(crop, c).rgb;
+        return texture2D(full, uv).rgb;
+      }
       float farAway;   // 1 where the live view sees nothing of the room
       float blurAt;   // the miniature's softness here, in pixels on screen, used when sampling the painting
       // how much of a painting lands here: inside its frame, and the surface is the one its camera saw
@@ -375,7 +382,7 @@ export function createLab(canvas, opts = {}) {
         // one, open in the open and firing ones), so it opens as a solid thing and lands exactly on the painted box
         float bw = wA * lbA + wB * lbB;
         if (bm > 0.0 && bw > 0.0) { vec4 u = bu;
-          vec3 bc = ((lbA > 0.0 ? texture2D(pAb, u.xy).rgb * wA : vec3(0.0)) + (lbB > 0.0 ? texture2D(pBb, u.zw).rgb * wB : vec3(0.0))) / bw;   // the box always sharp (the owner)
+          vec3 bc = ((lbA > 0.0 ? boxPx(pAb, cropA, hasCropA, u.xy) * wA : vec3(0.0)) + (lbB > 0.0 ? boxPx(pBb, cropB, hasCropB, u.zw) * wB : vec3(0.0))) / bw;   // the box always sharp (the owner): from its 4x close render where there is one
           col = mix(col, bc, min(1.0, bw) * bm); }
         // on the move in the box is its own live model where it no longer wears the painting's pixels
         col = mix(col, base, bm * (1.0 - min(1.0, bw)));
@@ -399,7 +406,7 @@ export function createLab(canvas, opts = {}) {
     camera.layers.set(0); scene.overrideMaterial = old; scene.background = bg; renderer.toneMapping = tm; renderer.setClearColor(cl, ca);
   };
   // where each point of the box is in the paintings of the two slots this frame, from coordinates baked per painting
-  const boxUvRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const boxUvRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const boxUvMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { selA: { value: 0 }, selB: { value: 0 } },
     vertexShader: `attribute vec2 uvKa, uvKo; uniform float selA, selB; varying vec4 vS;
       vec2 pick(float s) { return s < .5 ? uvKa : uvKo; }
@@ -447,6 +454,11 @@ export function createLab(canvas, opts = {}) {
       // (asked for only where the camera says its plate exists)
       const plain = cj.nobox ? await tl.loadAsync(base + k + '_nobox.webp' + AV).catch(() => null) : null;
       const painted = await tl.loadAsync(base + k + '_paint.webp' + AV).catch(() => null);
+      // the box's region rendered at 4x, for the box's own pixels (the owner: the box clear and sharp)
+      const cropJ = await get(base + 'boxcrop.json' + AV);
+      if (cropJ && (k === 'a' || k === 'open')) { key.crop = await tl.loadAsync(base + k + '_boxcrop.webp' + AV).catch(() => null);
+        if (key.crop) { key.crop.minFilter = THREE.LinearFilter; key.crop.generateMipmaps = false;
+          const [x0, y0, x1, y1] = cropJ.rect; proj.uniforms.cropRect.value.set(x0 / cropJ.W, 1 - y1 / cropJ.H, x1 / cropJ.W, 1 - y0 / cropJ.H); } }
       key.liveBox = !!(plain && painted); key.tex = key.liveBox ? plain : painted; key.texBox = key.liveBox ? painted : null; if (!key.tex) return;
       if (key.texBox) { key.texBox.minFilter = THREE.LinearFilter; key.texBox.generateMipmaps = false; }
       key.tex.minFilter = THREE.LinearFilter; key.tex.generateMipmaps = false;
@@ -537,6 +549,7 @@ export function createLab(canvas, opts = {}) {
     return T.multiply(key.cam.projectionMatrix.clone());
   };
   const setSlot = (slot, key, w) => { const u = proj.uniforms; u['w' + slot].value = key ? w : 0; if (!key) return;
+    u['crop' + slot].value = key.crop || null; u['hasCrop' + slot].value = key.crop ? 1 : 0;
     u['p' + slot].value = key.tex; u['d' + slot].value = key.depth.texture; u['vp' + slot].value.copy(key.vp); u['v' + slot].value.copy(key.cam.matrixWorldInverse); u['r' + slot].value.set(key.range[0], key.range[1]); };
   const focus = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, focusUv: { value: new THREE.Vector2(.5, .5) }, resolution: { value: new THREE.Vector2(1, 1) },
