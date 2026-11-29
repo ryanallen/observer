@@ -15,6 +15,9 @@ const SHIFT_ROOM = .045;   // the pointer's shift, as a share of the view kept f
 
 const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const ss_ = (x, a, b) => a > b ? 1 - THREE.MathUtils.smoothstep(x, b, a) : THREE.MathUtils.smoothstep(x, a, b);   // from a to b, either way
+// the zoom into the cellar window is the lens: LENS_Z times narrower at its end, onto the painted window's dark (WIN_N: the
+// wide camera's NDC of the painting's pixel 2703, 1632 of 5120 x 2880), the rush (a radial blur from it) over its last stretch
+let LENS_Z = 40, WIN_N = [.0559, -.1333], RUSH = .75;
 const bump = (a, t0, t1) => Math.sin(Math.PI * ease((a - t0) / (t1 - t0)));
 const E = new THREE.Euler(), Q = new THREE.Quaternion();
 const turn = (n, x, y, z) => { if (n) n.o.quaternion.copy(n.q).multiply(Q.setFromEuler(E.set(x, y, z))); };
@@ -143,8 +146,9 @@ export function createChurch(canvas, { onEvent } = {}) {
   // in the gap's old slot, far 18, mid 8, the window 2.8, through it 1.3), so it is never the painting magnified to mush
   const none = () => Promise.resolve(null);
   const opt = f => (f.endsWith('.json') ? json(BASE + f) : tex(BASE + f, true)).catch(() => null);   // the renders are seen small too (the far one from the diorama itself): mipmapped
+  // (the zoom is the lens into the painted window: the renders of the other window are not loaded)
   const ready = Promise.all([loader.loadAsync(keyed(BASE + 'church.glb')), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), opt('cellarout_camera.json'), opt('cellar_camera.json'),
-    opt('cellarout_render.webp'), opt('cellar_render.webp'), opt('cellarfar_camera.json'), opt('cellarfar_render.webp'), opt('cellarmid_camera.json'), opt('cellarmid_render.webp'), opt('cellar2_camera.json'), opt('cellar2_render.webp')]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp, m2j, m2p, c2j, c2p]) => {
+    null, null, opt('cellarfar_camera.json'), null, opt('cellarmid_camera.json'), null, opt('cellar2_camera.json'), null]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp, m2j, m2p, c2j, c2p]) => {
     if (mj) stopCams.mid = new THREE.Vector3().fromArray(mj.position); if (m2j) stopCams.mid2 = new THREE.Vector3().fromArray(m2j.position);
     if (gj) stopCams.gap = new THREE.Vector3().fromArray(gj.position); if (cj) stopCams.cellar = new THREE.Vector3().fromArray(cj.position);
     paintU.paint.value = paint;
@@ -204,7 +208,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     if (c2j && c2p) lay(c2j, c2p, 'cel2', cel2RT);
     if (mj && mp) lay(mj, mp, 'mid', midRT);
     if (m2j && m2p) lay(m2j, m2p, 'mid2', mid2RT);
-    api.hasClose = !!(cj && cp);
+    api.hasClose = !!cj;   // (the lens zoom needs only the window's place)
     buildPath(); makeBlades(mesh);
     { const rc = new THREE.Raycaster(); route.floor = Array.from({ length: 121 }, (_, i) => { const p = route.walk.getPointAt(i / 120); rc.set(p.clone().setY(p.y + 30), new THREE.Vector3(0, -1, 0));
         const h = rc.intersectObject(mesh, false)[0]; return h ? h.point.y : -1e9; });
@@ -276,7 +280,10 @@ export function createChurch(canvas, { onEvent } = {}) {
     if (route.direct) {
       if (!route.O) { const tn = Math.tan(THREE.MathUtils.degToRad(cams.j.fov) / 2), dir = new THREE.Vector3(.036 * tn * 16 / 9, -.11 * tn, -1).applyQuaternion(cams.q);
         route.O = C.clone().addScaledVector(dir, route.dC / dir.dot(fwd)); route.L0 = route.O.distanceTo(cams.pos); route.D = route.O.clone().sub(cams.pos).normalize(); }
-      const z = st.zoom > 0 ? st.zoom : .8 * ease(t) + .2 * (enter || 0), r = route.L0 * Math.pow(.25 / route.L0, z);
+      // (the owner: "its still two fucking windows") the camera never leaves the diorama's place: the zoom is the lens's
+      // (render(): LENS_Z), into the painted window only, so the painting can't part from the clay and no other window shows
+      if (st.zoom > 0) return { aim: route.O.clone(), d: route.L0, pos: cams.pos.clone() };
+      const z = .8 * ease(t) + .2 * (enter || 0), r = route.L0 * Math.pow(.25 / route.L0, z);
       pos = route.O.clone().addScaledVector(route.D, -r);
       return { aim: route.O.clone(), d: r, pos }; }
     else if (t < .36) { const u = ease(t / .36); pos = glide(cams.pos, M, u, d0, dMg); dAim = d0 + (route.dM - d0) * (1 - Math.pow(1 - u, 3)); }
@@ -433,13 +440,21 @@ export function createChurch(canvas, { onEvent } = {}) {
     // the window slides from the painting's composition to centre on the point looked at as the view moves in
     const rc = restCentre(), win = rc.win, aimN = a.aim.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(P);
     const s = ease(st.in / .3), still = 1 - .7 * ease(st.in / .2);   // the pointer's shift stays, smaller, on the way in
-    const cx = rc.x + (aimN.x - rc.x) * s + view.x * win.hx * SHIFT_ROOM * still, cy = rc.y + (aimN.y - rc.y) * s - view.y * win.hy * SHIFT_ROOM * still;
-    const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
+    let cx = rc.x + (aimN.x - rc.x) * s + view.x * win.hx * SHIFT_ROOM * still, cy = rc.y + (aimN.y - rc.y) * s - view.y * win.hy * SHIFT_ROOM * still;
+    // the lens zoom: the frame narrowing at one steady rate onto the painted window's dark (WIN_N, the painting's own
+    // pixels), drawn to the middle of the screen by halfway
+    let hx = win.hx, hy = win.hy;
+    if (route.direct && st.zoom > 0) {
+      const lz = Math.pow(LENS_Z, st.zoom), c = ease(st.zoom / .5);
+      const bx = rc.x + view.x * win.hx * SHIFT_ROOM, by = rc.y - view.y * win.hy * SHIFT_ROOM;
+      hx = win.hx / lz; hy = win.hy / lz;
+      cx = WIN_N[0] + (bx - WIN_N[0]) / lz * (1 - c); cy = WIN_N[1] + (by - WIN_N[1]) / lz * (1 - c); }
+    const T = new THREE.Matrix4().set(1 / hx, 0, 0, -cx / hx, 0, 1 / hy, 0, -cy / hy, 0, 0, 1, 0, 0, 0, 0, 1);
     camera.projectionMatrix.copy(T.multiply(P)); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     camera.near = n; camera.far = f;
     const pr = renderer.getPixelRatio();
-    paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
-    paintU.magC.value = (H * pr / 1440) / win.hy;   // the close paintings are 1440 tall
+    paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / hy;
+    paintU.magC.value = (H * pr / 1440) / hy;   // the close paintings are 1440 tall
     // each close painting holds only round its own stop, by where the view is along the way in, so its frame's edge
     // never crosses the screen: the gap's from the end of the move in until just past the gap, the cellar's for the last
     // stretch to the window and the way through it
@@ -456,13 +471,14 @@ export function createChurch(canvas, { onEvent } = {}) {
         const rNow = route.O ? pos.distanceTo(route.O) : 1e9, on = (P, far) => { const d = route.O ? P.distanceTo(route.O) : 1; return 1 - THREE.MathUtils.smoothstep(rNow, 1.1 * d, far * d); };
         // (the owner: "its tweo fucking different windows") ONE window: the far render's window is laid over the painting's from the
         // diorama on (it is the window the pulse calls from and the zoom goes into), so the painted one is never seen
-        for (const k of ['gap', 'mid', 'mid2', 'cel', 'cel2']) paintU[k + 'W'].value = paintU[k + 'Paint'].value ? on(paintU[k + 'Pos'].value, k === 'mid' ? 2.4 : 2.2) : 0;
+        for (const k of ['gap', 'mid', 'mid2', 'cel', 'cel2']) paintU[k + 'W'].value = 0;   // (the renders' window is another window)
         if (route.O) paintU.winO.value.copy(route.O); paintU.maskR.value = 1e4;   // (no circle: the render comes in whole, under the rush)
         // (the owner: "lol wtf is this": the render's window in a round hole cut in the painted wall) the painting and the
         // renders are never seen side by side: the zoom rushes (a radial blur from the window) through the stretch where
         // the painting gives way to the far render, and comes out of it sharp on the render
-        lensU.rush.value = st.zoom > 0 ? ss_(rNow, 70, 40) * (1 - ss_(rNow, 24, 15)) : 0; { const c = toScreen(route.O); lensU.rushC.value.set(c.x / W, 1 - c.y / H); }
-        if (api._force.celW !== undefined) paintU.celW.value = api._force.celW; if (api._force.midW !== undefined) paintU.midW.value = api._force.midW; }
+        lensU.rush.value = st.zoom > 0 ? RUSH * ss_(st.zoom, .62, .9) : 0;
+        { const wx = (WIN_N[0] - cx) / hx, wy = (WIN_N[1] - cy) / hy; lensU.rushC.value.set(wx * .5 + .5, wy * .5 + .5); }
+        if (api._force.rush !== undefined) lensU.rush.value = api._force.rush; if (api._force.celW !== undefined) paintU.celW.value = api._force.celW; if (api._force.midW !== undefined) paintU.midW.value = api._force.midW; }
       else { if (paintU.gapPaint.value) paintU.gapW.value = on; if (paintU.celPaint.value) paintU.celW.value = on; if (paintU.midPaint.value) paintU.midW.value = on; if (paintU.mid2Paint.value) paintU.mid2W.value = on; } }
     animate(dt); spotsPlay(dt, pr);
     // the focus: where the pointer rests at the diorama (or the painting's subject); on the way in, the point looked at
@@ -480,7 +496,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     lensU.band.value = 1 - .6 * ease(st.in / .5); lensU.macro.value = ease((st.in - .3) / .2) * (1 - .8 * atWin); lensU.dof.value = .2 * (1 + 3.2 * atWin);
     // the one fast zoom stays sharp round the window the whole way (the miniature's narrow focus made the buttresses
     // beside the line of sight into screen-filling brown blurs)
-    if (st.zoom > 0) { lensU.macro.value = 0; lensU.dof.value = .2 + .8 * ease(st.in / .4); }
+    if (st.zoom > 0) { lensU.macro.value = 0; lensU.dof.value = .2; }   // the lens zoom: the diorama's own depth of field, the window sharp
     // what calls, and its throb on the heartbeat
     st.pulse *= Math.exp(-dt * 2.2); st.cueK += ((st.cue ? 1 : 0) - st.cueK) * (1 - Math.exp(-dt * 2));
     const cp = st.cue === 2 ? route.win : route.gap;
@@ -574,6 +590,6 @@ export function createChurch(canvas, { onEvent } = {}) {
     roomMat.dispose(); lens.geometry.dispose(); lens.material.dispose(); if (paintU.paint.value) paintU.paint.value.dispose();
     if (blades) { blades.geometry.dispose(); blades.material.dispose(); } depthRT.dispose(); gapRT.dispose(); celRT.dispose(); cel2RT.dispose(); midRT.dispose(); mid2RT.dispose(); for (const k of ['gapPaint', 'celPaint', 'cel2Paint', 'midPaint', 'mid2Paint']) if (paintU[k].value) paintU[k].value.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  const api = { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }), route, along, scene, cams: () => cams, midCameraJSON, mid2CameraJSON, _force: {}, _dbg: { paintU, lensU } };
+  const api = { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }), route, along, scene, cams: () => cams, midCameraJSON, mid2CameraJSON, _force: {}, _dbg: { paintU, lensU }, _tune: (z, n, r) => { if (z) LENS_Z = z; if (n) WIN_N = n; if (r !== undefined) RUSH = r; } };
   return api;
 }
