@@ -959,7 +959,7 @@ _root.scale = (CHURCH_SCALE,) * 3
 bpy.context.view_layer.update()
 print("CHURCH", tuple(round(v, 1) for v in CB), "aim", tuple(CHURCH_AIM))
 exec(compile((SRC_DIR / "study_outside.py").read_text(encoding="utf8"), "study_outside", "exec"))
-if os.environ.get("HOUSES", "0") == "1":                            # the modelled neighbours, stone walls and portico (study_houses.py)
+if os.environ.get("HOUSES", "1") == "1":                            # the modelled neighbours, stone walls and portico (study_houses.py)
     exec(compile((SRC_DIR / "study_houses.py").read_text(encoding="utf8"), "study_houses", "exec"))
 exec(compile((SRC_DIR / "study_outside2.py").read_text(encoding="utf8"), "study_outside2", "exec"))
 # ------------------------------------------------------------------ the view out: a clay picture of the lower town, Federal Hill and the church,
@@ -1405,7 +1405,7 @@ if os.environ.get("GLB", "0") == "1":
         for v in gn.data.vertices:
             v.co.x = max(-90, min(90, v.co.x))
             v.co.y = max(-90, min(90, v.co.y))
-    for o in [o for o in bpy.data.objects if o.name.startswith(("out_weeds", "out_print_", "out_icicle", "out_tree_"))]:
+    for o in [o for o in bpy.data.objects if o.name.startswith(("out_weeds", "out_print_", "out_icicle", "out_tree_", "gwall_stones_", "house_clapboards", "house_trim__", "house_shutters__")) or any(t_ in o.name for t_ in ("__ntrim", "__nshut", "__nglass", "__nlit", "__ncurt", "__nchim", "__nfound", "__ndoor", "_coping", "house_found__", "house_porch_column_set"))]:
         bpy.data.objects.remove(o, do_unlink=True)                   # in the renders only: too fine to carry the painting (the trees,
         # 19k vertices each, land on the snow behind them: from the resting camera, the far render's own, that is exact)
     for o in bpy.data.objects:

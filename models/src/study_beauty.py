@@ -334,6 +334,9 @@ exec(compile((SRC_DIR / "study_out_mats.py").read_text(encoding="utf8"), "study_
 # name rules, first match wins: (substring tests, material key)
 RULES = [
     (("out_icicle",), "ice"), (("out_weeds",), "weed"), (("_gutter", "_downspout"), "gutter"),          # study_outside2
+    (("house_clapboards",), "clap_real"), (("__nwall",), "nwall"), (("__ntrim",), "far_trim"), (("__nglass",), "nglass"), (("__nlit",), "lit_window"),   # study_houses
+    (("__ncurt",), "ncurt"), (("__nshut",), "nshut"), (("__nroof",), "slate"), (("__nchim",), "chimney"),
+    (("__nfound",), "garden_wall"), (("__ndoor",), "door"), (("gwall_",), "fieldstone"), (("house_porch_column_set",), "far_trim"),
     (("flame_",), None),
     (("eyepiece_glass",), None), (("fg_",), None),                                          # the glasses keep their own
     (("tw_paper",), "paper"), (("tw_platen", "tw_bail_roller"), "tw_rubber"), (("tw_key_top",), "key_top"),

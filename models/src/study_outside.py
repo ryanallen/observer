@@ -154,40 +154,75 @@ for nm_ in [o.name for o in bpy.data.objects if o.name.startswith(("tree_trunk_"
 
 
 def tree(name, base, height, rr_):
+    """A bare winter tree (elm or maple), after the College Hill references: the trunk flaring into buttress roots, every
+    limb a bent, continuously tapering tube (its rings carried along by parallel transport, so nothing twists), forking
+    finer and finer down to thin twigs; one mesh."""
     bm = bmesh.new()
 
-    def ring(p, d, r, n):
-        u = d.orthogonal().normalized()
+    def ring(p, d, u, r, n):
         v = d.cross(u).normalized()
         return [bm.verts.new(p + (u * math.cos(2 * math.pi * i / n) + v * math.sin(2 * math.pi * i / n)) * r) for i in range(n)]
 
-    def tube(p0, p1, r0, r1, n):
-        d = (p1 - p0).normalized()
-        a, b = ring(p0, d, r0, n), ring(p1, d, r1, n)
-        for i in range(n):
-            j = (i + 1) % n
-            bm.faces.new((a[i], a[j], b[j], b[i]))
+    def skin(rings):
+        for a, b in zip(rings, rings[1:]):
+            n = len(a)
+            for i in range(n):
+                j = (i + 1) % n
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+        last = rings[-1]
+        if len(last) >= 3:
+            bm.faces.new(last)
 
-    def branch(p, d, ln, r, depth):
-        n = 7 if r > .05 else (5 if r > .015 else 3)
-        mid = p + d * ln * .5 + Vector((rr_.uniform(-1, 1), rr_.uniform(-1, 1), rr_.uniform(-.3, .6))) * ln * .08
-        end = mid + (d + Vector((rr_.uniform(-.25, .25), rr_.uniform(-.25, .25), rr_.uniform(-.1, .2)))).normalized() * ln * .5
-        tube(p, mid, r, r * .85, n)
-        tube(mid, end, r * .85, r * .7, n)
-        if depth == 0:
+    def sides(r):
+        return 10 if r > .12 else 8 if r > .05 else 6 if r > .02 else 4 if r > .008 else 3
+
+    def limb(p, d, ln, r0, r1, depth, flare=False):
+        nseg = max(3, min(10, int(ln / .22)))
+        n = sides(r0)
+        u = d.orthogonal().normalized()
+        pts, rads, dirs = [p.copy()], [r0], [d.copy()]
+        q, dd = p.copy(), d.copy()
+        bend = .16 + .1 * (depth < 3)
+        for k in range(1, nseg + 1):
+            t = k / nseg
+            dd = (dd + Vector((rr_.uniform(-bend, bend), rr_.uniform(-bend, bend), rr_.uniform(-bend * .5, bend * .5) + .04))).normalized()
+            q = q + dd * (ln / nseg)
+            pts.append(q.copy())
+            rads.append(r0 + (r1 - r0) * t ** .8)
+            dirs.append(dd.copy())
+        rings = []
+        for k, (pp, rr, dk) in enumerate(zip(pts, rads, dirs)):
+            u = (u - dk * u.dot(dk)).normalized()                     # parallel transport: the rings never twist
+            if flare and k <= 2:
+                rr *= (1.9, 1.35, 1.12)[k]
+            rings.append(ring(pp, dk, u, rr, n))
+        skin(rings)
+        if flare:                                                      # buttress roots running out and down into the snow
+            for i in range(5):
+                a = 2 * math.pi * i / 5 + rr_.uniform(-.3, .3)
+                rd = Vector((math.cos(a), math.sin(a), -.9)).normalized()
+                limb(p + Vector((0, 0, .18)) + rd * r0 * .5, rd, r0 * 2.2, r0 * .6, r0 * .2, -1)
+        if depth < 0:
             return
-        kids = 3 if depth >= 3 else 2 + (rr_.random() < .5)
-        for k in range(kids):
-            t = rr_.uniform(.45, 1.0)
-            q = p + (end - p) * t
+        if depth == 0 or r1 < .006:                                    # the twigs: thin, short, many
+            for _ in range(rr_.randint(4, 7)):
+                k = rr_.randint(nseg // 3, nseg)
+                side = Vector((rr_.uniform(-1, 1), rr_.uniform(-1, 1), rr_.uniform(-.2, .8))).normalized()
+                td = (dirs[k] * .6 + side).normalized()
+                limb(pts[k], td, ln * rr_.uniform(.25, .45), max(.0025, rads[k] * .6), .0012, -1)
+            return
+        kids = rr_.randint(2, 3) if depth >= 3 else 2
+        for _ in range(kids):
+            k = rr_.randint(max(1, nseg // 3), nseg - 1)
             side = Vector((rr_.uniform(-1, 1), rr_.uniform(-1, 1), 0)).normalized()
-            nd = (d * rr_.uniform(.4, .8) + side * rr_.uniform(.5, 1.0) + Vector((0, 0, rr_.uniform(.15, .55)))).normalized()
-            branch(q, nd, ln * rr_.uniform(.58, .72), r * .58, depth - 1)
-        if depth >= 2:                                                  # the leader carries on up
-            branch(end, (d + Vector((0, 0, .3))).normalized(), ln * .7, r * .68, depth - 1)
+            cd = (dirs[k] * rr_.uniform(.3, .6) + side * rr_.uniform(.8, 1.3) + Vector((0, 0, rr_.uniform(.15, .55)))).normalized()   # the elm's vase: limbs spreading as they climb
+            cr = rads[k] * rr_.uniform(.55, .75)
+            limb(pts[k], cd, ln * rr_.uniform(.55, .72), cr, cr * .45, depth - 1)
+        # the leader carries on from the tip
+        limb(pts[-1], (dirs[-1] + Vector((0, 0, .25))).normalized(), ln * .62, r1, r1 * .5, depth - 1)
 
-    trunk_h = height * .38
-    branch(base, Vector((rr_.uniform(-.05, .05), rr_.uniform(-.05, .05), 1)).normalized(), trunk_h, height * .028, 5)
+    trunk_r = height * .03
+    limb(base, Vector((rr_.uniform(-.05, .05), rr_.uniform(-.05, .05), 1)).normalized(), height * .36, trunk_r, trunk_r * .72, 5, flare=True)
     me = bpy.data.meshes.new(name)
     bm.normal_update()
     bm.to_mesh(me)
@@ -196,7 +231,7 @@ def tree(name, base, height, rr_):
         p.use_smooth = True
     ob = bpy.data.objects.new(name, me)
     link(ob, "ext")                                                    # noqa: F821
-    ob.visible_shadow = False
+    ob.visible_shadow = True
     return ob
 
 
@@ -217,7 +252,7 @@ for x_ in range(-28, 71, 13):
         if not blocks_view(p, 3.5):
             tree(f"out_tree_{nt_}", p, ro.uniform(10, 14), random.Random(nt_ * 7 + 1))
             nt_ += 1
-print("OUTSIDE trees", nt_, "lamps", len(LAMPS))
+print("OUTSIDE trees", nt_, "lamps", len(LAMPS), "tree verts", sum(len(o.data.vertices) for o in bpy.data.objects if o.name.startswith("out_tree_")))
 
 # ------------------------------------------------------------------ the snowfield: drifts against the house, the fences and the walls; the path shovelled
 GX0, GX1, GY0, GY1, CELL = -7.4, 60.0, -7.9, 62.0, .45
@@ -247,7 +282,7 @@ def snow_h(x, y):
     if HXW < x < FE_X + .2 and -1.05 < y < .65:
         h = .015                                                       # the path from the porch to the gate
     elif HXW < x < FE_X + .2 and (-1.6 < y < -1.05 or .65 < y < 1.2):
-        h += .28 * math.exp(-min(abs(y + 1.05), abs(y - .65)) / .25)   # the shovelled snow heaped beside it
+        h += .45 * math.exp(-min(abs(y + 1.05), abs(y - .65)) / .3)    # the shovelled snow heaped high beside it
     return h
 
 
@@ -277,7 +312,7 @@ def prints(name, pts, step=.36, rr_=random.Random(3)):
         nxt = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
         side = Vector((-nxt.y, nxt.x, 0)).normalized() * (.1 if i % 2 else -.1)
         q = p + side + Vector((rr_.uniform(-.03, .03), rr_.uniform(-.03, .03), 0))
-        ob = ball(f"{name}_{i}", 1.0, (q.x, q.y, G0 + snow_h(q.x, q.y) + .004), (.14, .06, .012), "ext", 10)   # noqa: F821
+        ob = ball(f"{name}_{i}", 1.0, (q.x, q.y, G0 + snow_h(q.x, q.y) - .006), (.14, .06, .012), "ext", 10)   # noqa: F821
         ob.rotation_euler = (0, 0, math.atan2(nxt.y, nxt.x))
         ob.visible_shadow = False
 

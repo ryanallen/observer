@@ -172,4 +172,43 @@ for k_ in ("snow", "snow_path"):
     # wind ripples: long low ridges across the whole field
     _rp = _noise(_sn_, 1.2, detail=3, stretch=(1.0, 6.0, 1.0))                               # noqa: F821
     _bump(_sn_, _rp, .45, .03)                                                                # noqa: F821
+# ---- study_houses': each house's walls in its own clapboard or brick (no painted windows: they are modelled), dark old
+# glass, curtains, shutters
+_nw = mat("nwall", (.5, .5, .5), .7)                                                         # noqa: F821
+_nwt = _nw.node_tree
+_nwb = _bsdf(_nw)                                                                            # noqa: F821
+_noi = _n(_nwt, "ShaderNodeObjectInfo")                                                      # noqa: F821
+_pal_ = _n(_nwt, "ShaderNodeValToRGB")                                                       # noqa: F821
+_pal_.color_ramp.interpolation = "CONSTANT"
+_pcs = [(.42, .46, .5), (.78, .66, .4), (.72, .7, .64), (.46, .52, .42), (.58, .44, .36)]      # paint grown dull: no wall reads as white card      # grey-blue, the yellow of 135 Benefit, white, sage, dun
+while len(_pal_.color_ramp.elements) < len(_pcs):
+    _pal_.color_ramp.elements.new(0)
+for _i, (_e, _c) in enumerate(zip(_pal_.color_ramp.elements, _pcs)):
+    _e.position, _e.color = _i / len(_pcs), (*_c, 1)
+_nwt.links.new(_noi.outputs["Random"], _pal_.inputs["Fac"])
+_vcb = _ovec(_nwt, 1.15)
+_cbc = _oimg(_nwt, "clapboard_color.png", _vcb)
+_cbh = _oimg(_nwt, "clapboard_height.png", _vcb, "Non-Color")
+_vbr = _ovec(_nwt, 1.3)
+_brc = _oimg(_nwt, "brick_color.png", _vbr)
+_brh = _oimg(_nwt, "brick_height.png", _vbr, "Non-Color")
+if _cbc is not None and _brc is not None:
+    _isb = _math(_nwt, "GREATER_THAN", _noi.outputs["Random"], .8)                          # noqa: F821  one in five of brick
+    _cl = _mix(_nwt, _mix(_nwt, _cbc, (1.2, 1.2, 1.2, 1), 1.0, "MULTIPLY"), _pal_.outputs["Color"], 1.0, "MULTIPLY")   # noqa: F821
+    _nwt.links.new(_mix(_nwt, _cl, _mix(_nwt, _brc, (.85, .8, .78, 1), 1.0, "MULTIPLY"), _isb), _nwb.inputs["Base Color"])   # noqa: F821
+    _bump(_nwt, _mixf(_nwt, _bw(_nwt, _cbh), _bw(_nwt, _brh), _isb), .7, .012)              # noqa: F821
+_grime(_nw, .6)
+M["nwall"] = _snow_on(_nw, .6)
+M["nglass"] = mat("old_glass", (.02, .025, .03), .08)                                        # noqa: F821
+M["ncurt"] = mat("curtain", (.42, .2, .1), .9)                                               # noqa: F821
+_ncb = _bsdf(M["ncurt"])                                                                     # noqa: F821
+_ncb.inputs["Emission Color"].default_value = (1, .55, .25, 1)
+_ncb.inputs["Emission Strength"].default_value = .25                                          # lit from the room behind
+M["nshut"] = _grime(m_paint("shutter_paint", (.06, .09, .07), .45, "trim"), .4)              # noqa: F821
+# each modelled stone of the garden walls: Codex's stone at a large scale, so it reads as the grain of one stone, not a
+# second wall of blocks drawn over the first; footprints a trodden blue-grey, not white
+M["fieldstone"] = _snow_on(_grime(_tex(mat("fieldstone", (.5, .5, .5), .85), "stone_wall", 5.0, tint=(.72, .7, .68), bump=.6, dist=.02), .5), .7)   # noqa: F821
+M["snow_print"] = mat("snow_print", (.36, .4, .5), .8)                                                                       # noqa: F821
+# Blake's own clapboards are modelled board by board: their paint only (old cream, chalky, grimed), no drawn boards
+M["clap_real"] = _snow_on(_grime(m_paint("clap_real", (.74, .7, .6), .65, "trim"), .55), .5)                                  # noqa: F821
 print("OUTTEX done:", sorted(p.name for p in OTEX.glob("*_color.png")))

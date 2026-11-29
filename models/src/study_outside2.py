@@ -110,7 +110,8 @@ def extra_h(x, y):
     bank = .35 * math.exp(-dh / 1.6) if dh > 0 else 0.0
     for line_d in (abs(x - (X0 - WT - 4.4)), abs(y - (Y0 - WT - 5.4)), abs(x - FE_X) if y < FN_Y else 99, abs(y - FN_Y) if x < FE_X else 99):   # noqa: F821
         bank += .25 * math.exp(-line_d / 1.3)
-    return bank + .07 * max(0.0, noise.noise(Vector((x * .5, y * .12, 5.5))))
+    ridge = .14 * max(0.0, noise.noise(Vector((x * .5, y * .12, 5.5)))) + .06 * max(0.0, noise.noise(Vector((x * 1.6, y * .35, 8.1))))
+    return bank + ridge                                                # wind-cut ridges and their smaller ripples
 
 
 sf = bpy.data.objects.get("out_snowfield")
@@ -130,6 +131,12 @@ def snow_h(x, y):                                                      # noqa: F
 
 prints("out_print_c", [Vector((HXW + .4, HYW + 1.2, 0)), Vector((2.0, HYW + 3.5, 0)), Vector((-2.5, HYW + 5.0, 0)), Vector((-5.5, HYW + 6.5, 0))], rr_=random.Random(5))   # noqa: F821
 prints("out_print_d", [Vector((HXW + 1.0, HYW + .8, 0)), Vector((HXW + 4.0, HYW + 2.5, 0)), Vector((FE_X - 2.5, HYW + 5.5, 0)), Vector((FE_X - .8, FN_Y - .9, 0))], rr_=random.Random(6))   # noqa: F821
+# the path from the porch steps to the gate is walked every day: two lanes of prints down it, and trails off it across
+# the snow in front of the house
+for lane, yl in enumerate((-.45, .1)):
+    prints(f"out_print_path{lane}", [Vector((HXW + .3, yl, 0)), Vector((FE_X - .2, yl + .05, 0))], step=.3, rr_=random.Random(20 + lane))   # noqa: F821
+prints("out_print_f", [Vector((HXW + 2.5, -1.2, 0)), Vector((HXW + 4.5, -3.2, 0)), Vector((HXW + 5.5, -6.5, 0)), Vector((HXW + 8.5, -9.0, 0))], rr_=random.Random(9))   # noqa: F821
+prints("out_print_g", [Vector((HXW + 6.0, .7, 0)), Vector((HXW + 7.5, -2.0, 0)), Vector((HXW + 7.0, -5.0, 0))], rr_=random.Random(11))   # noqa: F821
 prints("out_print_e", [Vector((X0 - WT - 1.0, -2.0, 0)), Vector((X0 - WT - 2.8, -6.0, 0)), Vector((X0 - WT - 3.6, -11.0, 0))], rr_=random.Random(7))   # noqa: F821
 
 # ---- dead grass and weeds through the snow: thin tapered blades in clumps, thickest along the walls, the fence and the
@@ -180,7 +187,7 @@ if sf:
         x, y = v.co.x, v.co.y
         t = 0.0
         if HXW < x < FE_X + .2 and -1.05 < y < .65:                     # noqa: F821  the shovelled path: trodden to grit
-            t = .9
+            t = 1.0
         if FE_X + .1 < x < SE0 or SE1 < x < SE1 + 2.2 or FN_Y + .1 < y < SN0 or SN1 < y < SN1 + 2.2:   # noqa: F821
             t = max(t, .75)                                            # the sidewalks
         for e_ in (SE0, SE1):                                          # noqa: F821  slush thrown up by the street
