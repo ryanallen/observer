@@ -586,10 +586,9 @@ export function createLab(canvas, opts = {}) {
       // the well inside the stone: its faces in rings, each ring a smaller copy of the one outside it (log-polar, so the
       // faces keep their shape), the angle folded into mirrored wedges, all falling slowly inward. Returns the frame's
       // colour; n is the face's tilt, for what it bends behind it
-      vec3 well(vec2 p, float t, float beat, out vec2 n, out float vein) {
-        float r = max(length(p), 1e-4), a = atan(p.y, p.x) + t * .02, seg = 6.2831853 / 7.0;
-        a = abs(mod(a, seg) - seg * .5);                          // seven mirrored wedges
-        const float M = 21.0;                                     // faces round each ring
+      vec3 well(vec2 p, float t, float beat, float wedges, float M, out vec2 n, out float vein) {
+        float r = max(length(p), 1e-4), a = atan(p.y, p.x) + t * .02, seg = 6.2831853 / wedges;
+        a = abs(mod(a, seg) - seg * .5);                          // mirrored wedges
         vec2 lp = vec2(log(r), a) * (M / 6.2831853);
         lp.x -= t * .16;                                          // falling in
         lp.y += .18 * sin(lp.x * .9 + t * .13);                   // each ring turning a little against the next
@@ -616,11 +615,25 @@ export function createLab(canvas, opts = {}) {
         col += vec3(1.0, .35, .1) * exp(-r * 16.0) * .45 * beat;
         return col;
       }
+      vec3 hue(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
       void main() {
         float t = time, beat = 1.0 + .45 * pulse;
-        vec2 p = (vUv - .5) * vec2(res.x / res.y, 1.0);
-        vec2 n; float vein;
-        vec3 col = well(p, t, beat, n, vein);
+        vec2 p0 = (vUv - .5) * vec2(res.x / res.y, 1.0), p = p0;
+        // (the owner: stare in at it forever) the space folds on itself a few times, the folds turning and sliding on
+        // slow, slightly detuned clocks, so the pattern never repeats: a crystal's endless self-similar facets
+        // a slow breathing and turning of the whole well on clocks out of step with each other, so it never repeats
+        p *= rot(.25 * sin(t * .017)) * (1.0 + .18 * sin(t * .023 + 1.1));
+        vec2 n, n2; float vein, vein2;
+        vec3 col = well(p, t, beat, 7.0, 21.0, n, vein);
+        // a second crystal inside the first, its wedges and faces a little out of tune with it: they beat against each other
+        vec3 col2 = well(p0 * rot(t * -.013), t * 1.071 + 40.0, beat, 9.0, 33.0, n2, vein2);
+        col = col + col2 * (.35 + .25 * sin(t * .07 + 1.3)); n = mix(n, n2, .3); vein = max(vein, vein2 * .7);
+        // sparkles: tiny points of light flaring and gone, splitting into rainbow colours, here and there on the faces
+        vec2 cell = floor(vUv * res / 9.0), cf = fract(vUv * res / 9.0) - .5;
+        float hs = hash(cell), tw = pow(max(0.0, sin(t * (1.3 + 2.0 * hs) + hs * 60.0)), 60.0) * step(.93, hash(cell + 3.7));
+        col += hue(hs + t * .05 + length(p0)) * tw * exp(-dot(cf, cf) * 18.0) * 1.6;
+        // and along the faces' edges, a slow rainbow fringe where the light splits in the glass
+        col += hue(dot(n, vec2(1.7, 2.3)) + t * .03) * pow(vein, 3.0) * .25 * (.5 + .5 * sin(t * .21 + p0.x * 3.0));
         col *= 1.0 - .55 * smoothstep(.45, 1.05, length(p));                                // darker to the rim, as deep glass is
         // the stone close (the frame under it), seen through its own faces as the visions come up
         col = mix(col, col * .6 + texture2D(tDiffuse, vUv + n * .03).rgb, under * .6);

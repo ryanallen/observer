@@ -161,16 +161,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', gap: 'lab', cellar: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b112')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b113')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b112')).then(m => { lab = m.createLab($('lab'), { assetKey: q0.get('v') || 'b112', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b113')).then(m => { lab = m.createLab($('lab'), { assetKey: q0.get('v') || 'b113', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b112')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b113')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -226,7 +226,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     g.beginPath(); g.moveTo(x - a, y);
     g.quadraticCurveTo(x, y - b * 2, x + a, y); g.quadraticCurveTo(x, y + b * 2, x - a, y); g.closePath();
   };
-  let eyeT0 = 1e9, lastBeat = -1, nextBlink = 1e9;     // when the eye leaves (with a ping); the last ping that beat
+  let eyeT0 = 1e9, lastBeat = -1, nextBlink = 1e9, inStone = false;     // when the eye leaves (with a ping); the last ping that beat
 
   // ---- sound: one AudioContext; every sound is decoded into a buffer and played through three buses (voice, bed,
   // effects) into one output, so a phone that plays only one media stream at a time still hears them all together.
@@ -691,7 +691,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.clearRect(0, 0, W, H);
     } else if (lab && S.lab > 0) {
       lab.render(dt);
-      const p = lab.st.lift > 0 ? lab.stoneScreen() : lab.screen(); cx = p.x; cy = p.y;   // the ping rides with the stone as it lifts
+      const p = inStone ? { x: W / 2, y: H / 2 } : lab.st.lift > 0 ? lab.stoneScreen() : lab.screen(); cx = p.x; cy = p.y;   // the ping rides with the stone as it lifts; inside it, its heart at the centre
       g.clearRect(0, 0, W, H);
     } else if (bay && S.follow > 0) {
       bay.st.fade = 1; bay.render(dt);
@@ -1224,10 +1224,13 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     await wait(8100);
     await tweenOn(lab.st, 'trip', 1, 1300, k => k * k * (3 - 2 * k));
     await diving;
-    // the visions, slow and hypnotic, then the church comes through the stone's faces
-    await wait(7000);
-    mark('church');
+    // the visions, slow and hypnotic, going on and on: only when the beating heart of the stone is observed does the
+    // church come through its faces (the owner: wait for the mouse over the beating centre)
     loadStudy();
+    { let seen = false; inStone = true;
+      (async () => { await wait(12000); while (!seen) { tip('observe', howToNow(), 4500); await wait(16000); } })();
+      await waitHold(); seen = true; hideTip('observe'); S.ring = 0; inStone = false; }
+    mark('church');
     await tweenOn(lab.st, 'church', 1, 5000);
     // the church holds in the stone; the lab is over: the church is held on this canvas, and the lab let go
     holdView.x = lab.view.x; holdView.y = lab.view.y; S.church = 1;
@@ -1281,7 +1284,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b112')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b113')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
