@@ -622,13 +622,19 @@ export function createBay(canvas) {
     // shoulders and above showing, at an angle in the sand, the box on its left): 2.45 m tall, its feet at its origin
     loader.loadAsync('models/web/statue.glb').then(gl => {
       const s = gl.scene; dress(s); s.traverse(o => { if (o.isMesh) o.castShadow = false; });
+      // a faint rim of the lamp's warm light round its edges, so the black stone reads as a shape at the pool's edge
+      s.traverse(o => { if (!o.isMesh) return; for (const m of [].concat(o.material)) { if (m.userData.rim) continue; m.userData.rim = true;
+        m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { float rim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.5); totalEmissiveRadiance += vec3(1.0, .66, .36) * rim * ${STATUE_RIM.toFixed(3)}; }`); };
+        m.needsUpdate = true; } });
       s.scale.setScalar(STATUE_S);
       s.position.set(STATUE_AT.x, floorY(STATUE_AT.x, STATUE_AT.z) - STATUE_SINK * STATUE_S, STATUE_AT.z);   // props sit at SEABED
       s.rotation.set(.12, STATUE_YAW, -.32, 'YXZ');
       props.add(s); statue = s;
     }),
   ]));
-  const STATUE_S = 1.6, STATUE_SINK = 1.75, STATUE_AT = new THREE.Vector3(-.15, 0, -.85), STATUE_YAW = 1.69 + .5;
+  // (a little further into the lamp's pool than at first, still to the box's right, buried to the shoulders)
+  const STATUE_S = 1.6, STATUE_SINK = 1.75, STATUE_AT = new THREE.Vector3(-.45, 0, -.5), STATUE_YAW = 1.69 + .5, STATUE_RIM = .35;
   let statue = null;
   let buoy = null, box = null, gemMat = null, gemLight = null, buoyRock = 0, buoyRockT = 0;
   const _bf = new THREE.Vector3(), _br = new THREE.Vector3(), _bv = new THREE.Vector3(), _bd = new THREE.Vector3();
