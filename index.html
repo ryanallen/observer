@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Observer</title>
 <meta name="description" content="A system built to observe human minds looks through a stone at the point where every line meets.">
 <style>
@@ -161,16 +161,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', gap: 'lab', cellar: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b123')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b124')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b123')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b123', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b124')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b124', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b123')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b124')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -695,9 +695,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // a landscape screen takes the wide paintings (the whole church, steeple tip to fence), a portrait one the squares
   // (the owner: the church view from the end is what should be in the stone too) the church2 diorama's own painting,
   // the same one the field glasses hold on the way back in
+  // in the stone it wears the stone's red at its edges, light bleeding through (models/src/church_in_stone2.py); the plain
+  // painting is what comes through the faces first
   const loadChurch = () => churchLoad || (churchLoad = (async () => {
-    const im = img('models/web/church2/wide_paint.webp?v=1'); let ok = null; try { await im.decode(); ok = im; } catch (e) {}
-    churchImg = ok || churchStandIn(); return [churchImg, churchImg];
+    const get = async u => { const im = img(u); try { await im.decode(); return im; } catch (e) { return null; } };
+    const [inStone, plain] = await Promise.all([get('models/web/church_in_stone2.webp?v=1'), get('models/web/church2/wide_paint.webp?v=1')]);
+    churchImg = inStone || plain || churchStandIn(); return [churchImg, plain || churchImg];
   })());
   const holdView = { x: 0, y: 0 };
   const drawChurch = dt => {
@@ -1028,12 +1031,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   window.observerLines = () => ({ rays, mouse, strumAt, t });
   // (a small thing among others, as the gap in the fence beside the crow, asks for a closer rest: S.nearR)
   const near = () => Math.hypot(mouse.x - P.x, mouse.y - P.y) < (S.nearR || Math.max(60, Math.min(W, H) * .07));
+  const nearArm = () => S.armR ? Math.hypot(mouse.x - P.x, mouse.y - P.y) < S.armR : near();
   let holdLast = 0;
   const tick = now => {
     if (!canHold) return;
     const elapsed = Math.min(.05, Math.max(0, (now - holdLast) / 1000)); holdLast = now;
     // every observe is a new choice: a cursor already resting on the point has to leave it and come back
-    if (!armed && !(mouse.on && near())) armed = true;
+    // (inside the stone the pointer has to go well out from the heart first, S.armR, so circling to spin the visions
+    // never wakes the church by accident)
+    if (!armed && !(mouse.on && nearArm())) armed = true;
     holding = armed && mouse.on && near();
     if (bay && S.bay > .95 && !bay.st.dive) bay.st.zoomTarget = holding ? 1 : 0;
     S.ring = Math.max(0, Math.min(1, S.ring + (holding ? 1 : -2) * elapsed / HOLD));
@@ -1050,6 +1056,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (lab) lab.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
   });
   document.addEventListener('mouseleave', () => { mouse.on = false; });
+  // (the owner: no pinch to zoom, it messes up the controls) a trackpad pinch arrives as a ctrl+wheel, Safari's as a
+  // gesture, a phone's as a two-finger touch: all of them are stopped, so the page never scales
+  addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  for (const k of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(k, e => e.preventDefault(), { passive: false });
+  addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '0'].includes(e.key)) e.preventDefault(); });
   // a tap observes only on the thing itself (within about 44 px of it: the point, the lamp, the stone, the box); a tap
   // anywhere else does nothing
   const TAP = 44;
@@ -1058,7 +1070,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (Math.hypot(e.clientX - P.x, e.clientY - P.y) <= TAP) finish();
   });
   addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'Enter') && canHold) { e.preventDefault(); finish(); } });
-  const waitHold = () => ff ? Promise.resolve() : new Promise(res => { done = res; canHold = true; armed = !(mouse.on && near()); holdLast = performance.now(); requestAnimationFrame(tick); });
+  const waitHold = () => ff ? Promise.resolve() : new Promise(res => { done = res; canHold = true; armed = !(mouse.on && nearArm()); holdLast = performance.now(); requestAnimationFrame(tick); });
 
   const showSound = () => { $('sound').classList.toggle('muted', !want); $('sound').setAttribute('aria-label', want ? 'Turn sound off' : 'Turn sound on'); };
   showSound();
@@ -1308,9 +1320,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     // the visions, slow and hypnotic, going on and on: only when the beating heart of the stone is observed does the
     // church come through its faces (the owner: wait for the mouse over the beating centre)
     loadStudy();
-    { let seen = false; inStone = true;
+    { let seen = false; inStone = true; S.nearR = Math.max(26, Math.min(W, H) * .04); S.armR = Math.min(W, H) * .32; P.x = W / 2; P.y = H / 2;   // the heart, at once (not on the next frame), so the hold starts unarmed
       (async () => { await wait(12000); while (!seen) { tip('observe', howToNow(), 4500); await wait(16000); } })();
-      await waitHold(); seen = true; hideTip('observe'); S.ring = 0; inStone = false; }
+      await waitHold(); seen = true; hideTip('observe'); S.ring = 0; inStone = false; S.nearR = 0; S.armR = 0; }
     mark('church');
     await tweenOn(lab.st, 'church', 1, 5000);
     // the church holds in the stone; the lab is over: the church is held on this canvas, and the lab let go
@@ -1368,7 +1380,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b123')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b124')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
