@@ -70,7 +70,7 @@ export function createChurch(canvas, { onEvent } = {}) {
   // in: the move from the diorama through the fence gap and along the path to the cellar window, 0 to 1; enter: the sash
   // swinging in and the view going in and down into the dark, 0 to 1; cue: what calls (0 none, 1 the gap, 2 the window);
   // pulse: the heartbeat, set by the page
-  const st = { in: 0, enter: 0, cue: 0, cueK: 0, pulse: 0, settle: 1 };   // settle: the lens coming on after the landing, 0 to 1
+  const st = { in: 0, enter: 0, zoom: 0, cue: 0, cueK: 0, pulse: 0, settle: 1 };   // settle: the lens coming on after the landing, 0 to 1
 
   // the painting, laid on the clay from its camera; where that camera did not see a surface, the painting round it, softly
   const wideVP = new THREE.Matrix4(), depthRT = new THREE.WebGLRenderTarget(2048, 1152);
@@ -122,7 +122,7 @@ export function createChurch(canvas, { onEvent } = {}) {
 
   let cams = null; const marks = {};
   // the spots' state: t from 0 to 1 while one plays, -1 at rest; was: the pointer on it last frame
-  const spots = { flock: { t: -1, was: false, dur: 7 }, puff: { t: -1, was: false, dur: 3.2 }, light: { t: -1, was: false, dur: 3.4 } };
+  const spots = { flock: { t: -1, was: false, dur: 8 }, puff: { t: -1, was: false, dur: 3.2 }, light: { t: -1, was: false, dur: 3.4 } };
   const birdSeed = Array.from({ length: FLOCK }, (_, i) => ({ a: i / FLOCK * 6.283 + Math.sin(i * 7.1), r: .75 + .5 * ((i * 37) % 11) / 11, h: ((i * 53) % 13) / 13, f: 7 + (i % 5), d: ((i * 17) % 9) / 9 * .08 }));
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   // every asset carries the build's key (this module's own ?v=), so a browser never mixes stale files with new ones
@@ -130,12 +130,12 @@ export function createChurch(canvas, { onEvent } = {}) {
   const keyed = u => /^(data|blob):/.test(u) || u.includes('?') ? u : u + AV;
   const json = u => fetch(keyed(u)).then(r => r.json());
   const tex = u => new THREE.TextureLoader().loadAsync(keyed(u)).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
-  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'church.glb')), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), json(BASE + 'gap_camera.json').catch(() => null), json(BASE + 'cellar_camera.json').catch(() => null),
-    tex(BASE + 'gap_paint.webp').catch(() => null), tex(BASE + 'cellar_render.webp').catch(() => null),
-    // the way in's renders before the rest: 18 m and 8 m back on the glide (in the mid and mid2 layers)
-    json(BASE + 'cellarfar_camera.json').catch(() => null), tex(BASE + 'cellarfar_render.webp').catch(() => null),
-    json(BASE + 'cellarmid_camera.json').catch(() => null), tex(BASE + 'cellarmid_render.webp').catch(() => null),
-    json(BASE + 'cellar2_camera.json').catch(() => null), tex(BASE + 'cellar2_render.webp').catch(() => null)]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp, m2j, m2p, c2j, c2p]) => {
+  // (the owner: "the window is 2 imgs in the church still ... just make it one fast zoom that fades to black"; "there is a
+  // gap in the fence scedne still i think delete that") the way in has ONE close image, the cellar window's render; the
+  // gap's painting and the renders along the glide (far, mid, the second cellar) are no longer loaded
+  const none = () => Promise.resolve(null);
+  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'church.glb')), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), none(), json(BASE + 'cellar_camera.json').catch(() => null),
+    none(), tex(BASE + 'cellar_render.webp').catch(() => null), none(), none(), none(), none(), none(), none()]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp, m2j, m2p, c2j, c2p]) => {
     if (mj) stopCams.mid = new THREE.Vector3().fromArray(mj.position); if (m2j) stopCams.mid2 = new THREE.Vector3().fromArray(m2j.position);
     if (gj) stopCams.gap = new THREE.Vector3().fromArray(gj.position); if (cj) stopCams.cellar = new THREE.Vector3().fromArray(cj.position);
     paintU.paint.value = paint;
@@ -195,7 +195,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     if (c2j && c2p) lay(c2j, c2p, 'cel2', cel2RT);
     if (mj && mp) lay(mj, mp, 'mid', midRT);
     if (m2j && m2p) lay(m2j, m2p, 'mid2', mid2RT);
-    api.hasClose = !!(gj && gp && cj && cp && mj && mp);
+    api.hasClose = !!(cj && cp);
     buildPath(); makeBlades(mesh);
     { const rc = new THREE.Raycaster(); route.floor = Array.from({ length: 121 }, (_, i) => { const p = route.walk.getPointAt(i / 120); rc.set(p.clone().setY(p.y + 30), new THREE.Vector3(0, -1, 0));
         const h = rc.intersectObject(mesh, false)[0]; return h ? h.point.y : -1e9; });
@@ -259,7 +259,8 @@ export function createChurch(canvas, { onEvent } = {}) {
     // (a fast rush, nothing sharp); .92-1 slowing at the cellar window
     // (the owner: the way in just zooms into the cellar window, not through the fence) one straight move from the
     // diorama to the cellar window's camera, the rate of growth steady, the turn never changing
-    if (route.direct) { const dW = route.win.clone().sub(cams.pos).dot(fwd), u = ease(t);
+    // driven by st.zoom: no easing of its own (the page's one tween shapes it), so it never slows and starts again
+    if (route.direct) { const dW = route.win.clone().sub(cams.pos).dot(fwd), u = st.zoom > 0 ? t : ease(t);
       pos = glide(cams.pos, C, u, dW, route.dC); dAim = dW + (route.dC - dW) * u; }
     else if (t < .36) { const u = ease(t / .36); pos = glide(cams.pos, M, u, d0, dMg); dAim = d0 + (route.dM - d0) * (1 - Math.pow(1 - u, 3)); }
     else if (t < .6) { const u = ease((t - .36) / .24); pos = glide(M, G, u, dMg, route.dG); dAim = route.dM + (route.dG - route.dM) * u; }
@@ -271,7 +272,7 @@ export function createChurch(canvas, { onEvent } = {}) {
       if (route.floor) { const f = route.floorS[Math.round(k * 120)]; pos.y = Math.max(pos.y, f + 1.7); } }
     // in through the window: on along the line of sight, past the sill, and down into the dark
     // (straight along the line of sight through the middle of the open window; down only once through the wall)
-    if (enter > 0) { const k = ease(enter), thru = route.dC / (route.dC + 1.6); pos.addScaledVector(fwd, (route.dC + 1.6) * k);
+    if (enter > 0) { const k = st.zoom > 0 ? enter : ease(enter), thru = route.dC / (route.dC + 1.6); pos.addScaledVector(fwd, (route.dC + 1.6) * k);
       pos.y -= 1.0 * ease((k - thru) / (1 - thru)); dAim = Math.max(.6, dAim - (route.dC + 1.6) * k); }
     return { aim: pos.clone().addScaledVector(fwd, dAim), d: dAim, pos };
   };
@@ -401,6 +402,9 @@ export function createChurch(canvas, { onEvent } = {}) {
     time += dt;
     const idleX = Math.sin(time * .17) * .55, idleY = Math.sin(time * .11 + 1.3) * .35, ez = 1 - Math.exp(-dt * 4);
     view.x += ((pointerActive ? look.x : idleX) - view.x) * ez; view.y += ((pointerActive ? look.y : idleY) - view.y) * ez;
+    // the way in, one fast zoom (st.zoom 0 to 1): straight in to the cellar window (its first .8) and on through it (the
+    // rest), the dark coming up over its second half
+    if (st.zoom > 0) { st.in = Math.min(1, st.zoom / .8); st.enter = Math.max(0, (st.zoom - .8) / .2); }
     const a = along(st.in, st.enter), pos = a.pos;
     // the near plane well in front of anything on the way (a far near plane cut the ground away into a black band)
     const n = route.direct ? Math.max(.02, Math.min(a.d * .02, 20)) : st.in > .55 ? .02 : Math.max(.05, Math.min(a.d * .3, 200)), f = a.d + 500;
@@ -428,7 +432,9 @@ export function createChurch(canvas, { onEvent } = {}) {
         const cover = P => { const d = P.distanceTo(route.win), ahead = pos.clone().sub(P).dot(cams.fwd); return THREE.MathUtils.smoothstep(ahead, -.1 * d, 0); };
         paintU.midW.value = paintU.midPaint.value ? cover(paintU.midPos.value) : 0;
         paintU.mid2W.value = paintU.mid2Paint.value ? cover(paintU.mid2Pos.value) : 0;
-        paintU.celW.value = paintU.celPaint.value ? cover(paintU.celPos.value) : 0;
+        // the one close image comes in over the last stretch before its camera, feathered at its frame's edge
+        { const P = paintU.celPos.value, d = P.distanceTo(route.win), ahead = pos.clone().sub(P).dot(cams.fwd);
+          paintU.celW.value = paintU.celPaint.value ? THREE.MathUtils.smoothstep(ahead, -2.5 * d, -.6 * d) : 0; }
         paintU.cel2W.value = paintU.cel2Paint.value ? cover(paintU.cel2Pos.value) : 0; }   // only once its frame covers the screen
       else { if (paintU.gapPaint.value) paintU.gapW.value = on; if (paintU.celPaint.value) paintU.celW.value = on; if (paintU.midPaint.value) paintU.midW.value = on; if (paintU.mid2Paint.value) paintU.mid2W.value = on; } }
     animate(dt); spotsPlay(dt, pr);
@@ -449,7 +455,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     st.pulse *= Math.exp(-dt * 2.2); st.cueK += ((st.cue ? 1 : 0) - st.cueK) * (1 - Math.exp(-dt * 2));
     const cp = st.cue === 2 ? route.win : route.gap;
     if (cp) { const c = toScreen(cp); cueAt.x = c.x; cueAt.y = c.y; lensU.cuePx.value.set(c.x * pr, c.y * pr, (st.cue === 2 && st.in > .5 ? 60 : 26) * pr * Math.min(W, H) / 900); }
-    lensU.throb.value = st.cueK * st.pulse; lensU.amount.value = ease(st.settle); lensU.dark.value = ease((st.enter - .62) / .36);
+    lensU.throb.value = st.cueK * st.pulse; lensU.amount.value = ease(st.settle); lensU.dark.value = st.zoom > 0 ? ease((st.zoom - .5) / .48) : ease((st.enter - .62) / .36);
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     focusT.update(rt.depthTexture, focusAt, camera, dt, 5); lensU.fzTex.value = focusT.texture.value; setLensCamera(lensU, camera); lensU.lensFar.value = f * 2;
     renderer.setRenderTarget(null); renderer.render(post, flat);
@@ -488,17 +494,30 @@ export function createChurch(canvas, { onEvent } = {}) {
     const hits = { flock: sb && stp && segD(sb, stp) < 22 * unit, puff: ch && Math.hypot(px - ch.x, py - ch.y) < 18 * unit, light: wn && Math.hypot(px - wn.x, py - wn.y) < 16 * unit };
     for (const k of Object.keys(hits)) { const s = spots[k], over = atRest && hits[k];
       if (over && !s.was && s.t < 0) { s.t = 0; if (k === 'flock' && onEvent) onEvent('caw'); }
-      s.was = over; if (s.t >= 0) { const tp = s.t; s.t += dt / s.dur; if (k === 'flock' && onEvent) for (const c of [.18, .4, .62]) if (tp < c && s.t >= c) onEvent('caw'); if (s.t >= 1) s.t = -1; } }
-    // the flock: out of the belfry's louvres, wheeling up round the spire in a loose spiral, and back in out of sight
+      s.was = over; if (s.t >= 0) { const tp = s.t; s.t += dt / s.dur; if (k === 'flock' && onEvent) for (const c of [.3, .5, .69]) if (tp < c && s.t >= c) onEvent('caw'); if (s.t >= 1) s.t = -1; } }
+    // the flock (the owner: "they NEVER land up there ... fly from away from it towrds it, around it, and then suddenly
+    // scatter out and smaller away. not on it"): in from far off, each from its own side, closing on the spire; round it
+    // in a loose ring, never nearer than a few metres; then all at once they burst outward and up, shrinking into the sky
     const U = lensU, f = spots.flock;
     for (let i = 0; i < FLOCK; i++) {
       const b = birdSeed[i], v = U.birds.value[i];
       if (f.t < 0 || !sb) { v.z = 0; continue; }
-      const a = Math.max(0, Math.min(1, (f.t - b.d) / (1 - b.d * 1.5))), out = Math.sin(Math.PI * a);
-      if (a <= 0 || a >= 1) { v.z = 0; continue; }
-      const base = spots.spireBase, R = (2 + 14 * Math.pow(out, .6)) * b.r, ang = b.a + a * 9.5 * (b.r > 1 ? 1 : .8);
-      const w = new THREE.Vector3(base.x + Math.cos(ang) * R, base.y + 2 + 24 * out * (.6 + .6 * b.h) + 3 * Math.sin(a * 13 + i), base.z + Math.sin(ang) * R);
-      const q = toScreen(w); v.set(q.x * pr, q.y * pr, 6.5 * unit * pr * Math.min(1, out * 6) * (.85 + .3 * b.h), time * b.f * 2 + i);
+      const a = f.t - b.d * .5;   // each a little behind the next coming in; the scatter is all at once
+      if (a <= 0) { v.z = 0; continue; }
+      const base = spots.spireBase, R0 = (7 + 6 * b.r) * 1.1, hy = base.y - 6 + 16 * b.h, spin = b.r > 1 ? 1 : -1;
+      const T1 = .32, T2 = .68;   // in, round, scatter
+      const ringAt = u => { const an = b.a + spin * u * 3.4; return new THREE.Vector3(base.x + Math.cos(an) * R0, hy + 2 * Math.sin(u * 9 + i), base.z + Math.sin(an) * R0); };
+      let w, size = 1;
+      if (a < T1) { const u = a / T1, k = 1 - Math.pow(1 - u, 2), an = b.a - spin * .9;
+        const far = new THREE.Vector3(base.x + Math.cos(an) * 95, hy + 4 + 8 * b.h, base.z + Math.sin(an) * 95);
+        w = far.lerp(ringAt(0), k); size = Math.min(1, u * 5); }
+      else if (f.t < T2) w = ringAt((a - T1) / (T2 - T1));
+      else { const s = (f.t - T2) / (1 - T2), p0 = ringAt((T2 - b.d * .5 - T1) / (T2 - T1)), out = p0.clone().sub(base).setY(0).normalize();
+        const burst = 1 - Math.pow(1 - s, 3);   // sudden: fastest at the start
+        w = p0.addScaledVector(out, 110 * burst * (.7 + .5 * b.r)).add(new THREE.Vector3(0, 14 * burst * (.3 + b.h), 0));
+        size = Math.pow(1 - s, 1.6); }
+      if (size <= .02) { v.z = 0; continue; }
+      const q = toScreen(w); v.set(q.x * pr, q.y * pr, 6.5 * unit * pr * size * (.85 + .3 * b.h), time * b.f * (f.t >= T2 ? 3 : 2) + i);
     }
     // the chimney's cough: a big round puff rising and spreading, then a smaller one, both thinning away
     const pf = spots.puff;

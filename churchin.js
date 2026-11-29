@@ -7,7 +7,8 @@
 // The page drives it through st (all 0 to 1 unless said):
 //   reveal   the cellar's dark melting away like ink, on the beat (0 black, 1 the nave)
 //   move     from the nave to the vestry (one straight move, the turn never changing)
-//   cue      1 while the cipher book calls (it throbs on each pulse); pulse: the heartbeat, set by the page
+//   cue      what calls, throbbing on each pulse until observed: 1 the cipher book, 2 (in the nave) the way on to the
+//            vestry, 3 the open hidden door; points().cue is where it is; pulse: the heartbeat, set by the page
 //   take     the cipher book drawn off the shelf and up toward the eye
 //   read     the book open and filling the screen with the shifting cipher; it closes and fades as read goes 1 -> 0 is
 //            not used: the page runs read 0 -> 1 and the module closes the book over its last fifth
@@ -314,7 +315,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
   addEventListener('resize', resize); resize();
 
   const view = { x: 0, y: 0 }, look = { x: 0, y: 0 }, focusAt = new THREE.Vector2(.5, .5);
-  let pointerActive = false, time = 0, doorWas = 0, tomeOpen = -1;
+  let pointerActive = false, time = 0, doorWas = 0, tomeOpen = -1, cueAt = null;   // cueAt: where what calls is on screen
   // a render's pixel back into the room: the point its camera saw there (on the far plane's ray, at the focus distance)
   const fromPx = (j, px) => { const c = j === cams.nave.j ? cams.nave : cams.vest, ndc = new THREE.Vector3(px[0] / j.width * 2 - 1, 1 - px[1] / j.height * 2, .5);
     const inv = c.P.clone().invert(), v = ndc.applyMatrix4(inv).normalize(), d = j === cams.nave.j ? 30 : 6.4;
@@ -364,9 +365,17 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       cipher.o.visible = st.read < .05 && st.take < .98;
       if (held) { held.visible = cipher.o.visible && st.take > .03; held.position.copy(cipher.o.position); held.quaternion.copy(cipher.o.quaternion); if (held.visible) cipher.o.visible = false; }
       const c = scr(cipher.o.position.clone().add(new THREE.Vector3(0, .2, 0)));
-      lensU.cue.value = st.cue * st.pulse; lensU.cuePx.value.set(c.x * pr, c.y * pr, pxPerM(cipher.o.position) * .25 * pr);
-      paintU.glow.value = st.cue * st.pulse;
+      const on = st.cue === 1 ? 1 : 0;
+      lensU.cue.value = on * st.pulse; lensU.cuePx.value.set(c.x * pr, c.y * pr, pxPerM(cipher.o.position) * .25 * pr);
+      paintU.glow.value = on * st.pulse;
+      cueAt = st.cue === 1 ? c : null;
     }
+    // (the owner: "when im in the window something should be pulsing i interact with next") the other things that call,
+    // each throbbing on the heartbeat until the pointer rests on it: in the nave the way on to the vestry (2), in the
+    // vestry once the book is gone the open hidden door (3)
+    { const p = st.cue === 2 ? cams.vest.pos.clone().addScaledVector(fwdV, 6) : st.cue === 3 && door ? door.c.clone() : null;
+      if (p) { const c = scr(p); cueAt = c; lensU.cue.value = st.pulse; lensU.cuePx.value.set(c.x * pr, c.y * pr, Math.max(34, Math.min(W, H) * .05) * pr); }
+      else if (st.cue !== 1) cueAt = null; }
     st.pulse *= Math.exp(-dt * 2.2);
     // the pages
     tomeStep(dt, pr);
@@ -424,6 +433,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     if (door) o.door = scr(door.c);
     o.tomes = tomes.map(t => scr(t.c));
     o.vestry = scr(cams.vest.pos.clone().add(new THREE.Vector3(0, 0, -1).applyQuaternion(cams.vest.q).multiplyScalar(6)));
+    if (cueAt) o.cue = { x: cueAt.x, y: cueAt.y };
     return o;
   };
   const dispose = () => {

@@ -157,22 +157,22 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     ['lab', 'the lab'], ['open', 'the box opens'], ['machine', 'the machine fires'], ['dive', 'into the stone'],
     ['church', 'the church in the stone'], ['study', 'out to the study'],
     ['glasses', 'the field glasses calling'],
-    ['churchrest', 'the church on the hill'], ['gap', 'the gap in the fence'], ['cellar', 'the cellar window'], ['nave', 'the nave'], ['vestry', 'the vestry'], ['vault', 'the vault']];
+    ['churchrest', 'the church on the hill'], ['cellar', 'the cellar window'], ['nave', 'the nave'], ['vestry', 'the vestry'], ['vault', 'the vault']];
   const AT = q0.get('at');
   const SCENE_OF = { point: 'opening', lines: 'opening', sweep: 'opening', bay: 'bay', drop: 'bay', underwater: 'bay', floor: 'bay', dark: 'bay',
-    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', gap: 'lab', cellar: 'lab', nave: 'lab', vestry: 'lab', vault: 'lab' };
+    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', nave: 'lab', vestry: 'lab', vault: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b137')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b138')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b137')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b137', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b138')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b138', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b137')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b138')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -786,7 +786,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.clearRect(0, 0, W, H);
     } else if (churchin && S.churchin > 0) {
       churchin.render(dt);
-      const p = churchin.points().cipher || { x: W / 2, y: H / 2 }; cx = p.x; cy = p.y;
+      const pt = churchin.points(), p = pt.cue || pt.cipher || { x: W / 2, y: H / 2 }; cx = p.x; cy = p.y;
       g.clearRect(0, 0, W, H);
     } else if (church2 && S.church2 > 0) {
       church2.render(dt);
@@ -1426,23 +1426,21 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b137')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b138')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
     // the way in waits for its close paintings (the gap, the cellar window): until they land the church holds as a diorama
     if (!church2.hasClose && !q0.has('wayin')) return;
-    mark('gap');
-    // the open cellar window calls, pulsing on each heartbeat; resting on it zooms straight in to it and through it
-    church2.st.cue = 2; S.nearR = Math.max(24, Math.min(W, H) * .03);
-    let seen = false;
-    (async () => { await wait(9000); while (!seen) { tip('observe', howToNow(), 4500); await wait(16000); } })();
-    await waitHold(); seen = true; hideTip('observe'); S.ring = 0;
-    church2.st.cue = 0;
-    await tweenOn(church2.st, 'in', 1, 9000);
     mark('cellar');
-    // the sash swings in; in and down into the dark
-    await tweenOn(church2.st, 'enter', 1, 4500);
+    // the open cellar window calls, pulsing on each heartbeat; resting on it zooms straight in to it and through it
+    // (the owner: "there is a gap in the fence scedne still i think delete that"; "just make it one fast zoom that fades to
+    // black") no gap: one fast zoom, never stopping, in through the window as the dark comes up
+    church2.st.cue = 2; S.nearR = Math.max(24, Math.min(W, H) * .03);
+    loadChurchIn();   // inside is ready by the time the dark is
+    await observe();
+    church2.st.cue = 0;
+    await tweenOn(church2.st, 'zoom', 1, 3200, k => k * (.45 + .55 * k));
     // the dark, held: inside the church is the next scene
     return churchInScene();
   }
@@ -1451,7 +1449,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // moment); the cipher ledger throbs; taken and read, it shuts, and in its gap a click, a grinding, and the hidden door
   // swings in: down the stair ----
   let churchin = null, churchinLoad = null, vault = null, vaultLoad = null;
-  const KEY = () => q0.get('v') || 'b137';
+  const KEY = () => q0.get('v') || 'b138';
   const loadChurchIn = () => churchinLoad || (churchinLoad = import('./churchin.js?v=' + KEY()).then(m => {
     churchin = m.createChurchIn($('churchin'), { onEvent: e => { if (e === 'click') play('click'); if (e === 'grind') play('grind'); if (e === 'tome') play('bookOpen'); if (e === 'tomeShut') play('bookShut'); } });
     window.observerChurchIn = churchin; return churchin.ready.then(() => churchin);
@@ -1475,11 +1473,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     await onBeat();
     await tweenOn(ci.st, 'reveal', 1, 2600, k => k);
     loadVault();
-    await wait(6000);
+    // (the owner: "when im in the window something should be pulsing i interact with next ... you just have it going all
+    // over warping to new things") nothing moves on by itself: in the nave the way on to the vestry pulses on the beat,
+    // and only resting on it goes there
+    ci.st.cue = 2; S.nearR = Math.max(44, Math.min(W, H) * .065);
+    await observe(6000);
+    ci.st.cue = 0; S.nearR = 0;
     mark('vestry');
     await tweenOn(ci.st, 'move', 1, 4200);
-    // the forbidden books answer the pointer by themselves; after a while the cipher ledger calls on the beat
-    await wait(7000);
+    // the forbidden books answer the pointer by themselves; the cipher ledger calls on the beat
+    await wait(1500);
     ci.st.cue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);   // wide enough that the view's 2% shift under the pointer never slides it off
     await observe();
     ci.st.cue = 0; S.nearR = 0;
@@ -1489,7 +1492,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     play('bookShut');
     await wait(700);
     await tweenOn(ci.st, 'door', 1, 3800);
-    await wait(400);
+    // the open door pulses on the beat; only resting on it goes down
+    ci.st.cue = 3; S.nearR = Math.max(44, Math.min(W, H) * .065);
+    await observe(6000);
+    ci.st.cue = 0; S.nearR = 0;
     await tweenOn(ci.st, 'descend', 1, 6500, k => k);
     return vaultScene();
   }

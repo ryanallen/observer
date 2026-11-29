@@ -16,6 +16,7 @@ import { LENS_GLSL, lensUniforms, setLensCamera, makeFocus } from './lens.js?v=b
 import { makeDust } from './dust.js?v=b100';
 
 let OPEN_ANGLE = .72;
+const PAINTED_STONE_OFS = new THREE.Vector3(-.031, .009, -.033);   // where the paintings' stone hangs from the live one's place
 // the church in the stone, at rest: covering the screen a little larger than it (CHURCH_ZOOM), shifted by the pointer at
 // most CHURCH_SHIFT of the screen each way, as on the moor
 export const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = .5;   // held at the top: the steeple's tip always in frame
@@ -318,13 +319,13 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, planeK: { value: 0 }, zP: { value: new THREE.Vector3() }, zN: { value: new THREE.Vector3(0, 0, -1) }, sharpAt: { value: new THREE.Vector3() }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
-      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone, flipOn, flipU, flipRed; uniform sampler2D flipMoon, flipRedT; uniform vec4 cropRect;
+      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone, planeK, flipOn, flipU, flipRed; uniform sampler2D flipMoon, flipRedT; uniform vec4 cropRect; uniform vec3 zP, zN, sharpAt;
       // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
       // one frame of the flipbook (frame f of 12 in a 4x3 atlas; y up in the crop), crossfading to the next, moon-lit to red-lit
       vec3 flipFrame(sampler2D at, float f, vec2 c) { c = clamp(c, .002, .998); vec2 cell = vec2(mod(f, 6.0), 3.0 - floor(f / 6.0)); return texture2D(at, (cell + c) / vec2(6.0, 4.0)).rgb; }
@@ -386,6 +387,12 @@ export function createLab(canvas, opts = {}) {
         float fd = useT > .5 ? texture2D(fzTex, vec2(.5)).x : lensFocusAt(tDepth, focusUv);
         blurAt = lensCoc(lensDepth(tDepth, vUv), fd, dof) * amount * 6.0 * min(1.0, min(resolution.x, resolution.y) / 800.0);   // gentler than the room's own: the painting is already soft where it should be
         vec4 vpos = invProj * vec4(vUv * 2.0 - 1.0, dz * 2.0 - 1.0, 1.0); vpos /= vpos.w; vec3 w = (camWorld * vpos).xyz;
+        // (the owner: "the box gets all weird and blurry and the mask seems to get weird on the zoom") on the move in, the
+        // paintings are laid from a plane through the stone square to the view, not from the live room's depth: the camera
+        // runs along the painting's own line of sight, so the box (at the stone's distance) grows as one clean image, never
+        // smeared along the depth or cut into the live crowns' triangles; at the start of the move both give the same place
+        if (planeK > 0.0) { vec3 cp = camWorld[3].xyz, rd = normalize(w - cp); float dn = dot(rd, zN);
+          if (abs(dn) > 1e-4) { w = cp + rd * (dot(zP - cp, zN) / dn); blurAt *= smoothstep(sharpAt.z, sharpAt.z * 1.6, distance(vUv * resolution, sharpAt.xy)); } }
         vec4 a = wA > 0.0 ? lay(w, pA, dA, vpA, vA, rA, cropA, hasCropA) : vec4(0.0), b = wB > 0.0 ? lay(w, pB, dB, vpB, vB, rB, cropB, hasCropB) : vec4(0.0);
         // the live box, where a plate has none: the painting gives way to it (its mask softened by a pixel, as the frame is)
         // its edge softened over a pixel round, as the live frame's is, each edge pixel taking the place in the paintings
@@ -751,7 +758,7 @@ export function createLab(canvas, opts = {}) {
         // rate of growth (the distance falls by the same share each moment); the window slides to put the stone mid-screen
         if (!dive.at) {
           // aimed at the middle of the stone itself (its group's origin is at its foot)
-          const bb = new THREE.Box3().setFromObject(stone); dive.at = bb.getCenter(new THREE.Vector3()); dive.h = Math.max(.02, bb.max.y - bb.min.y);
+          const bb = new THREE.Box3().setFromObject(stone); dive.at = bb.getCenter(new THREE.Vector3()).add(PAINTED_STONE_OFS); dive.h = Math.max(.02, bb.max.y - bb.min.y);
           dive.d0 = ka.cam.position.distanceTo(dive.at);
           dive.ndc = dive.at.clone().applyMatrix4(ka.cam.matrixWorldInverse).applyMatrix4(ka.cam.projectionMatrix);
         }
@@ -793,6 +800,10 @@ export function createLab(canvas, opts = {}) {
       const k = THREE.MathUtils.smoothstep(st.lift, 0, 1);
       stone.position.lerpVectors(stoneFrom, stoneHang, k); stone.position.y += k * .008 * Math.sin(time * 1.1) * (1 - st.dive);
       stone.rotation.y += dt * .45 * k * (1 - .6 * st.dive);
+      // on the move in the paintings are laid whole (the box grows as one image), and their own stone hangs a few cm off
+      // the live one's place (measured on the open painting: 3 cm left, 3 cm back, 1 cm up): the live stone eases onto it
+      // in the first moments of the move and covers it, so there is one stone, never two side by side
+      if (st.dive > 0) stone.position.addScaledVector(PAINTED_STONE_OFS, THREE.MathUtils.smoothstep(st.dive, 0, .08));
       stoneLight.position.copy(stone.position);
       if (nodes.laser_exit) {
         const a = nodes.laser_exit.getWorldPosition(new THREE.Vector3()), b = stone.position, d = b.clone().sub(a), len = d.length();
@@ -830,7 +841,7 @@ export function createLab(canvas, opts = {}) {
       // behind the stone becomes the live room, soft out of focus
       // (the owner: the room must not turn into the plain model or blocks on the way in) the paintings hold all the way to
       // the stone, laid on with no depth test once the move starts: the camera runs along their own line of sight
-      proj.uniforms.trust.value = THREE.MathUtils.smoothstep(st.dive, .0, .05);
+      proj.uniforms.trust.value = st.dive > 0 ? 1 : 0;   // laid from the plane (below), no depth test from the first moment of the move
       const la = want[0] && keys[want[0][0]].liveBox ? 1 : 0, lb = want[1] && keys[want[1][0]].liveBox ? 1 : 0;
       // close in, the box is its own model, not the painting's pixels stretched over it
       const own = 1 - THREE.MathUtils.smoothstep(st.dive, .3, .5);
@@ -843,6 +854,13 @@ export function createLab(canvas, opts = {}) {
       const hasFlip = !!(proj.uniforms.flipMoon.value && proj.uniforms.flipRedT.value);
       const still = !opts.forceMask && (st.dive <= 0 || hasFlip);
       proj.uniforms.boxStill.value = still ? 1 : 0; proj.uniforms.liveStone.value = st.dive > 0 ? 1 : 0;
+      proj.uniforms.planeK.value = st.dive > 0 && dive.at ? 1 : 0;
+      if (dive.at) { proj.uniforms.zP.value.copy(dive.at); proj.uniforms.zN.value.set(0, 0, -1).transformDirection(camera.matrixWorld);
+        // the box and the stone kept sharp (the room's own softness round them stays): a disc round them on screen, in
+        // the frame's pixels (y up, as the shader has them)
+        if (box) { const bb = new THREE.Box3().setFromObject(box).union(new THREE.Box3().setFromObject(stone)), c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() * .5;
+          const s = toScreen(c), e = toScreen(c.clone().addScaledVector(new THREE.Vector3(1, 0, 0).transformDirection(camera.matrixWorld), r)), res = proj.uniforms.resolution.value;
+          proj.uniforms.sharpAt.value.set(s.x / W * res.x, (1 - s.y / H) * res.y, Math.hypot(e.x - s.x, e.y - s.y) / W * res.x); } }
       // with the flipbook, the box opens frame by frame as the page opens it, the red coming with the room's
       { const fl = hasFlip && !opts.forceMask; proj.uniforms.flipOn.value = fl ? 1 : 0;
         const ou = st.open * st.open * (3 - 2 * st.open); proj.uniforms.flipU.value = Math.min(1, ou * .82 + st.lift * .18); proj.uniforms.flipRed.value = o; }
