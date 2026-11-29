@@ -9,5 +9,5 @@ for k in ("moon", "red"):
     at = Image.new("RGB", (w * 6, h * 4))
     for i, im in enumerate(fr):
         at.paste(im, ((i % 6) * w, (i // 6) * h))
-    at.save(R / "web" / "room2" / f"boxflip_{k}.webp", quality=88, method=6)
+    at.save(R / "web" / "room2" / f"boxflip_{k}.webp", quality=80, method=6)   # shown at about a quarter of its size: q80 is the same on screen and 370 KB lighter
     print(k, at.size)
