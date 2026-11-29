@@ -144,7 +144,10 @@ def cellar_window(M, sash_deg=100.0, seed=7, coll=None, broken=True, name="cella
     bm = bmesh.new()
     ll, lh, ld = 1.25, .26, .2
     z0 = H
-    rock_block(bm, -ll / 2, z0, ll / 2, z0 + lh, ld, M @ Matrix.Translation((0, .03, 0)), rng, boss=.02, irr=.015, weather=.035)
+    # a flat arch of three stones: two springers and a keystone dropped a little below them, 15 mm joints
+    for a_, b_, dz in ((-ll / 2, -.2, 0.0), (-.2 + .015, .2 - .015, -.035), (.2, ll / 2, 0.0)):
+        rock_block(bm, a_ + .008, z0 + dz, b_ - .008, z0 + lh + (.02 if dz else 0), ld, M @ Matrix.Translation((0, .03, 0)), rng,
+                   boss=.04, irr=.015, weather=.05)
     chips(bm, rng, .005, .3)
     obs["lintel"] = _new_ob(f"{name}_lintel", bm, "foundation", coll, .008, 2)
     # the plank frame, rebated for the casement (head, jambs, a sloped timber sill), set 60 mm back in the reveal
@@ -285,7 +288,7 @@ def railing_panel(M, length, seed=0, coll=None, name="railing", bent=None, plint
             if t_ < cz - .03:                                     # a pinning stone in the gap under the coping
                 rock_block(bm, x + l * .2, t_ + .006, x + l * .7, cz - .006, pw * .45, M @ Matrix.Translation((0, pw * .45, 0)), rng, boss=.01, irr=.006)
             x += l
-        prof = [(-pw / 2 - .02, 0), (pw / 2 + .02, 0), (pw / 2 + .02, .05), (.02, .12), (-.02, .12), (-pw / 2 - .02, .05)]
+        prof = [(-pw / 2 - .04, 0), (pw / 2 + .04, 0), (pw / 2 + .04, .09), (.03, .17), (-.03, .17), (-pw / 2 - .04, .09)]   # a bold coping
         x = 0.0
         while x < length - .01:
             l = min(length - x, rng.uniform(.9, 1.25))
@@ -426,9 +429,9 @@ def rock_block(bm_out, x0, z0, x1, z1, depth, M, rng, boss=.045, cuts=None, irr=
     ez = [e for e in edges if abs(e.verts[0].co.x - e.verts[1].co.x) < .03 and abs(e.verts[0].co.z - e.verts[1].co.z) > .01]
     bmesh.ops.subdivide_edges(bm, edges=ez, cuts=nz, use_grid_fill=True)
     planes = []
-    for _ in range(rng.randint(4, 7)):
+    for _ in range(rng.randint(6, 11)):                               # many small, gently tilted facets
         px_, pz_ = rng.uniform(x0, x1), rng.uniform(z0, z1)
-        planes.append((px_, pz_, boss * rng.uniform(.75, 1.1), rng.uniform(-.35, .35), rng.uniform(-.35, .35)))
+        planes.append((px_, pz_, boss * rng.uniform(.8, 1.1), rng.uniform(-.2, .2), rng.uniform(-.2, .2)))
     fall = rng.uniform(.035, .07)                                      # how far in from the arris the face rises
     for v in bm.verts:
         if v.co.y < -.001:
@@ -443,23 +446,35 @@ def rock_block(bm_out, x0, z0, x1, z1, depth, M, rng, boss=.045, cuts=None, irr=
         h = max(h, boss * .15)
         t = min(1.0, e / fall)
         v.co.y += h * (t * t * (3 - 2 * t)) + rng.uniform(-.0015, .0015)
-    if weather:                                                        # a weathered top: falling to the front, its arris broken
+    if weather:                                                        # a weathered top: falling to the front, pitched, its arris broken
+        top = [f for f in bm.faces if f.normal.z > .7 and f.calc_center_median().z > z1 - j - .01 and len(f.verts) == 4]
+        if top:                                                        # (only a clean quad: an n-gon fans into a starburst)
+            te = list({e for f in top for e in f.edges})
+            bmesh.ops.subdivide_edges(bm, edges=te, cuts=max(4, int((x1 - x0) / .05)), use_grid_fill=True)
+        tplanes = [(rng.uniform(x0, x1), rng.uniform(-depth, 0), boss * .7 * rng.uniform(.7, 1.1), rng.uniform(-.2, .2), rng.uniform(-.2, .2))
+                   for _ in range(rng.randint(5, 9))]
         for v in bm.verts:
             if v.co.z > z1 - j - .004:
                 f_ = (v.co.y + depth) / depth
                 v.co.z -= weather * f_ + (rng.uniform(0, weather * .5) if f_ > .9 else 0)
+                e_ = min(v.co.x - x0, x1 - v.co.x, v.co.y + depth, -v.co.y)
+                if e_ > .006:
+                    h_ = max(min(p[2] + p[3] * (v.co.x - p[0]) + p[4] * (v.co.y - p[1]) for p in tplanes), boss * .1)
+                    t_ = min(1.0, e_ / .05)
+                    v.co.z += h_ * t_ * t_ * (3 - 2 * t_) + rng.uniform(-.001, .001)
     bm.normal_update()
     mp = {v: bm_out.verts.new(M @ v.co) for v in bm.verts}
     for f in bm.faces:
         try:
             nf = bm_out.faces.new([mp[v] for v in f.verts])
-            nf.smooth = f.calc_center_median().y > -.002 and f.normal.y > .25      # the pitched face smooth, the arrises crisp
+            nf.smooth = bool((f.calc_center_median().y > -.002 and f.normal.y > .25) or (weather and f.normal.z > .5))   # pitched faces smooth, arrises crisp
         except ValueError:
             pass
     bm.free()
 
 
-def ashlar(M, x0, x1, z0, z1, depth, holes=(), seed=3, coll=None, name="ashlar", courses=(.32, .24, .36, .28, .3), tag="foundation"):
+def ashlar(M, x0, x1, z0, z1, depth, holes=(), seed=3, coll=None, name="ashlar", courses=(.32, .24, .36, .28, .3), tag="foundation",
+           lens=(.4, 1.15)):
     """Coursed rock-faced ashlar from x0 to x1, z0 to z1 (local), skipping blocks that would cross a hole (x0, z0, x1, z1)."""
     rng = random.Random(seed)
     bm = bmesh.new()
@@ -468,7 +483,7 @@ def ashlar(M, x0, x1, z0, z1, depth, holes=(), seed=3, coll=None, name="ashlar",
         h = min(courses[k % len(courses)] * rng.uniform(.95, 1.05), z1 - z)
         x = x0 - (k % 2) * rng.uniform(.2, .45)
         while x < x1 - .01:
-            l = rng.uniform(.4, 1.15)
+            l = rng.uniform(*lens)
             a, b = max(x, x0), min(x + l, x1)
             hit = [hh for hh in holes if a < hh[2] and b > hh[0] and z < hh[3] and z + h > hh[1]]
             jt = lambda: rng.uniform(.008, .016)                         # joints 16-32 mm, uneven
@@ -494,18 +509,18 @@ def ashlar(M, x0, x1, z0, z1, depth, holes=(), seed=3, coll=None, name="ashlar",
                 nxt.append((a0, c0, a1, c1))
         pieces = [q for q in nxt if q[2] - q[0] > .001 and q[3] - q[1] > .001]
     for (a0, c0, a1, c1) in pieces:
-        block(bm, a0, -depth, c0, a1, -.03, c1, M)                      # the mortar, raked 30 mm back
+        block(bm, a0, -depth, c0, a1, -.07, c1, M)                      # the mortar, raked 70 mm back: deep dark joints
     chips(bm, rng, .004, .15)
     return _new_ob(name, bm, tag, coll, .006, 1)
 
 
-def rock_course(M, x0, x1, z0, z1, depth, holes=(), seed=5, coll=None, name="rock_course", tag="stone", weather=.06):
+def rock_course(M, x0, x1, z0, z1, depth, holes=(), seed=5, coll=None, name="rock_course", tag="stone", weather=.06, lens=(.55, 1.0)):
     """One course of big rock-faced blocks with weathered tops (a water table or a plinth): faces out along local +Y."""
     rng = random.Random(seed)
     bm = bmesh.new()
     x = x0
     while x < x1 - .02:
-        l = rng.uniform(.55, 1.0)
+        l = rng.uniform(*lens)
         a, b = x, min(x + l, x1)
         hit = [h for h in holes if a < h[2] and b > h[0]]
         segs = [(a, b)] if not hit else [(a, min(b, hit[0][0])), (max(a, hit[0][2]), b)]

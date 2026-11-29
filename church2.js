@@ -433,7 +433,10 @@ export function createChurch(canvas, { onEvent } = {}) {
       else { if (paintU.gapPaint.value) paintU.gapW.value = on; if (paintU.celPaint.value) paintU.celW.value = on; if (paintU.midPaint.value) paintU.midW.value = on; if (paintU.mid2Paint.value) paintU.mid2W.value = on; } }
     animate(dt); spotsPlay(dt, pr);
     // the focus: where the pointer rests at the diorama (or the painting's subject); on the way in, the point looked at
-    const tgt = toScreen(a.aim), atRest = 1 - ease(st.in / .08);
+    // at the window (the rest and the first of the way through) the focus sits on the wall's plane beside the opening, so
+    // the stone round it is sharp and only what lies beyond goes soft
+    const jamb = route.win ? route.win.clone().add(new THREE.Vector3(.1, -.36, -.06)) : a.aim, atWin = ease((st.in - .85) / .15) * (1 - ease((st.enter - .25) / .2));
+    const tgt0 = toScreen(a.aim), tgtJ = toScreen(jamb), tgt = { x: tgt0.x + (tgtJ.x - tgt0.x) * atWin, y: tgt0.y + (tgtJ.y - tgt0.y) * atWin }, atRest = 1 - ease(st.in / .08);
     const fx = pointerActive && atRest > .5 ? (look.x + 1) * .5 : tgt.x / W, fy = pointerActive && atRest > .5 ? (1 - look.y) * .5 : 1 - tgt.y / H;
     focusAt.x += (fx - focusAt.x) * (1 - Math.exp(-dt * 8)); focusAt.y += (fy - focusAt.y) * (1 - Math.exp(-dt * 8));
     lensU.focusUv.value.copy(focusAt); lensU.near.value = n; lensU.far.value = f;
@@ -441,7 +444,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     const dash = route.direct ? 0 : bump(st.in, .83, .985), mv = toScreen(along(Math.min(1, st.in + .02), 0).aim), mv0 = toScreen(a.aim);
     lensU.dash.value = dash; lensU.streak.value.set((mv.x - mv0.x) / W, -(mv.y - mv0.y) / H).multiplyScalar(dash * 6).clampLength(0, .05);
     if (blades) blades.visible = !route.direct && st.in > .862 && st.in < .975;
-    lensU.band.value = 1 - .6 * ease(st.in / .5); lensU.macro.value = ease((st.in - .3) / .2);
+    lensU.band.value = 1 - .6 * ease(st.in / .5); lensU.macro.value = ease((st.in - .3) / .2) * (1 - .8 * atWin); lensU.dof.value = .2 * (1 + 3.2 * atWin);
     // what calls, and its throb on the heartbeat
     st.pulse *= Math.exp(-dt * 2.2); st.cueK += ((st.cue ? 1 : 0) - st.cueK) * (1 - Math.exp(-dt * 2));
     const cp = st.cue === 2 ? route.win : route.gap;

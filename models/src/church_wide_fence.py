@@ -103,7 +103,15 @@ for nm in ("N", "S", "W"):
 # 2. the real railings, on their coping, with their shadows
 rgb, a = fr[..., :3], fr[..., 3]
 lum = rgb.mean(-1, keepdims=True)
-rgb = np.clip(rgb * np.array([1.06, .98, .9]) * 1.05, 0, 1)          # into the painting's warm dusk
+rgb = np.clip(rgb * np.array([1.06, .98, .9]) * .8, 0, 1)            # into the painting's warm dusk, the iron dark
+# the railing's line given a touch more weight, so at the diorama's scale it reads as a fence, not a haze: the alpha
+# spread by a pixel (the colour spread with it) and firmed up
+A8 = Image.fromarray((a * 255).astype(np.uint8))
+a2 = np.asarray(A8.filter(ImageFilter.MaxFilter(3))).astype(np.float32) / 255
+rgb2 = np.stack([np.asarray(Image.fromarray((rgb[..., c] * a * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))).astype(np.float32) / 255
+                 for c in range(3)], -1)
+rgb = np.where(a[..., None] > .5, rgb, np.clip(rgb2 / np.maximum(a2[..., None], 1e-3), 0, 1) * .85)
+a = np.clip(np.maximum(a, a2 * .8) * 1.15, 0, 1)
 comp = out * (1 - a[..., None]) + rgb * a[..., None]
 img2 = Image.fromarray((np.clip(comp, 0, 1) * 255).astype(np.uint8))
 img2.save(WEB / "wide_paint_2x.webp", quality=80, method=6)

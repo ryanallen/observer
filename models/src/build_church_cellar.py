@@ -481,11 +481,27 @@ def stone_mat(name, base=(.16, .145, .13), var=.35, scale=1.0, streaks=True, mos
         ct_ = mix(nt, lk, out, tone.outputs[0], 1.0, "MULTIPLY")
         out = ct_.outputs[2]
         joint = br.outputs["Fac"]
+    # close up: the sandstone's grain and pitting (mm), the pitching tool's scars (cm, along one way), dirt in the hollows
+    fine = noise(nt, lk, 260 * scale, 4, .75, W)
+    pits = nt.new("ShaderNodeTexVoronoi")
+    pits.inputs["Scale"].default_value = 90 * scale
+    lk.new(W, pits.inputs["Vector"])
+    mpt = nt.new("ShaderNodeMapping")
+    mpt.inputs["Scale"].default_value = (55 * scale, 55 * scale, 6 * scale)
+    mpt.inputs["Rotation"].default_value = (0, .5, .3)
+    lk.new(W, mpt.inputs["Vector"])
+    tool = noise(nt, lk, 1.0, 3, .6, mpt.outputs[0])
+    fr_ = ramp(nt, lk, fine.outputs["Fac"], [(.35, (.72, .7, .68, 1)), (.65, (1.18, 1.15, 1.1, 1))])
+    pr_ = ramp(nt, lk, pits.outputs["Distance"], [(.04, (.35, .33, .3, 1)), (.12, (1, 1, 1, 1))])
+    tr_ = ramp(nt, lk, tool.outputs["Fac"], [(.42, (.8, .78, .75, 1)), (.58, (1.1, 1.08, 1.05, 1))])
+    for rgb_ in (fr_, pr_, tr_):
+        cm_ = mix(nt, lk, out, rgb_.outputs[0], 1.0, "MULTIPLY")
+        out = cm_.outputs[2]
     lk.new(out, bs.inputs["Base Color"])
     rr = ramp(nt, lk, n2.outputs["Fac"], [(.3, (.78, .78, .78, 1)), (.7, (.95, .95, .95, 1))])
     lk.new(rr.outputs[0], bs.inputs["Roughness"])
     bump = nt.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = .35
+    bump.inputs["Strength"].default_value = .75                 # the tooling, pits and grain read up close
     bump.inputs["Distance"].default_value = .008
     bmx = nt.new("ShaderNodeMath")
     bmx.operation = "ADD"
@@ -509,7 +525,22 @@ def stone_mat(name, base=(.16, .145, .13), var=.35, scale=1.0, streaks=True, mos
         lk.new(hgt, jm.inputs[2])
         hgt = jm.outputs[0]
         bump.inputs["Distance"].default_value = .02
-    lk.new(hgt, bump.inputs["Height"])
+    hf = nt.new("ShaderNodeMath")                                # fine relief: grain, pits, tool scars
+    hf.operation = "MULTIPLY_ADD"
+    hf.inputs[1].default_value = .35
+    lk.new(fine.outputs["Fac"], hf.inputs[0])
+    lk.new(hgt, hf.inputs[2])
+    hp = nt.new("ShaderNodeMath")
+    hp.operation = "MULTIPLY_ADD"
+    hp.inputs[1].default_value = .6
+    lk.new(pits.outputs["Distance"], hp.inputs[0])
+    lk.new(hf.outputs[0], hp.inputs[2])
+    ht = nt.new("ShaderNodeMath")
+    ht.operation = "MULTIPLY_ADD"
+    ht.inputs[1].default_value = .5
+    lk.new(tool.outputs["Fac"], ht.inputs[0])
+    lk.new(hp.outputs[0], ht.inputs[2])
+    lk.new(ht.outputs[0], bump.inputs["Height"])
     lk.new(bump.outputs[0], bs.inputs["Normal"])
     return m
 
@@ -547,6 +578,83 @@ def wood_mat(name, base=(.13, .1, .075), paint=None, rot=1.0):
     bump = nt.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = .4, .004
     lk.new(wv.outputs["Fac"], bump.inputs["Height"])
+    lk.new(bump.outputs[0], bs.inputs["Normal"])
+    return m
+
+
+def lead_paint_mat(name):
+    """Old white lead paint on pine, 40 years unpainted: grey-white, alligatored into small flakes and cracked in long
+    lines along the grain, flaked off in patches to silver-grey bare wood, dirt in the corners, a breath of lichen on
+    the tops."""
+    m, nt, lk, bs = mat(name)
+    geo = nt.new("ShaderNodeNewGeometry")
+    P = geo.outputs["Position"]
+    # the grain runs along each member: stiles along Z, rails along X; take the longer of the two stretched patterns
+    def stretched(sx, sy, sz, kind="noise", sc_=1.0, det=4):
+        mp_ = nt.new("ShaderNodeMapping")
+        mp_.inputs["Scale"].default_value = (sx, sy, sz)
+        lk.new(P, mp_.inputs["Vector"])
+        if kind == "noise":
+            n_ = nt.new("ShaderNodeTexNoise")
+            n_.inputs["Scale"].default_value, n_.inputs["Detail"].default_value, n_.inputs["Roughness"].default_value = sc_, det, .6
+            lk.new(mp_.outputs[0], n_.inputs["Vector"])
+            return n_.outputs["Fac"]
+        v_ = nt.new("ShaderNodeTexVoronoi")
+        v_.feature = "DISTANCE_TO_EDGE"
+        v_.inputs["Scale"].default_value = sc_
+        lk.new(mp_.outputs[0], v_.inputs["Vector"])
+        return v_.outputs["Distance"]
+    def mx(a, b, op="MAXIMUM", v=None):
+        n_ = nt.new("ShaderNodeMath"); n_.operation = op
+        lk.new(a, n_.inputs[0])
+        if b is not None:
+            lk.new(b, n_.inputs[1])
+        else:
+            n_.inputs[1].default_value = v
+        return n_.outputs[0]
+    patch = mx(stretched(7, 7, 2.6, sc_=1.3, det=6), stretched(2.6, 7, 7, sc_=1.3, det=6))   # where whole patches have gone
+    crack = mx(stretched(30, 30, 3, "vor", 1.0), stretched(3, 30, 30, "vor", 1.0), "MINIMUM")   # long cracks along the grain
+    alli = nt.new("ShaderNodeTexVoronoi"); alli.feature = "DISTANCE_TO_EDGE"; alli.inputs["Scale"].default_value = 160
+    lk.new(P, alli.inputs["Vector"])                                          # the small alligator flakes
+    chipv = nt.new("ShaderNodeTexVoronoi"); chipv.inputs["Scale"].default_value = 110
+    lk.new(P, chipv.inputs["Vector"])
+    keep = nt.new("ShaderNodeMapRange"); keep.inputs["From Min"].default_value, keep.inputs["From Max"].default_value = .36, .4
+    lk.new(patch, keep.inputs["Value"])
+    chip = nt.new("ShaderNodeMapRange"); chip.inputs["From Min"].default_value, chip.inputs["From Max"].default_value = .62, .66
+    lk.new(chipv.outputs["Color"], chip.inputs["Value"])
+    paintm = mx(keep.outputs[0], mx(chip.outputs[0], None, "SUBTRACT", None) if False else chip.outputs[0], "SUBTRACT")
+    paintm = mx(paintm, None, "MAXIMUM", 0.0)
+    wv = nt.new("ShaderNodeTexWave"); wv.wave_type, wv.bands_direction = "BANDS", "Z"
+    wv.inputs["Scale"].default_value, wv.inputs["Distortion"].default_value, wv.inputs["Detail"].default_value = 30, 9, 8
+    lk.new(P, wv.inputs["Vector"])
+    wood = ramp(nt, lk, wv.outputs["Fac"], [(.2, (.11, .105, .095, 1)), (.6, (.2, .19, .17, 1)), (1.0, (.27, .26, .235, 1))])
+    pn = noise(nt, lk, 25, 4, .6, P)
+    paint = ramp(nt, lk, pn.outputs["Fac"], [(.35, (.42, .41, .37, 1)), (.65, (.6, .58, .52, 1))])
+    crk = ramp(nt, lk, crack, [(.0, (.08, .07, .06, 1)), (.04, (1, 1, 1, 1))])
+    al = ramp(nt, lk, alli.outputs["Distance"], [(.0, (.45, .43, .4, 1)), (.08, (1, 1, 1, 1))])
+    pc = mix(nt, lk, paint.outputs[0], crk.outputs[0], 1.0, "MULTIPLY")
+    pc = mix(nt, lk, pc.outputs[2], al.outputs[0], 1.0, "MULTIPLY")
+    c = mix(nt, lk, wood.outputs[0], pc.outputs[2], paintm)
+    out = c.outputs[2]
+    ao = nt.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = .05
+    aor = ramp(nt, lk, ao.outputs["AO"], [(0.0, (.18, .16, .13, 1)), (.85, (1, 1, 1, 1))])
+    out = mix(nt, lk, out, aor.outputs[0], 1.0, "MULTIPLY").outputs[2]
+    up = nt.new("ShaderNodeSeparateXYZ"); lk.new(geo.outputs["Normal"], up.inputs[0])
+    ln = noise(nt, lk, 14, 5, .6, P)
+    lm = nt.new("ShaderNodeMapRange"); lm.inputs["From Min"].default_value, lm.inputs["From Max"].default_value = .6, .75
+    lk.new(ln.outputs["Fac"], lm.inputs["Value"])
+    lichen = mx(lm.outputs[0], mx(up.outputs["Z"], None, "MULTIPLY", .35) if False else up.outputs["Z"], "MULTIPLY")
+    lc = nt.new("ShaderNodeRGB"); lc.outputs[0].default_value = (.5, .56, .42, 1)
+    lmix = nt.new("ShaderNodeMath"); lmix.operation = "MULTIPLY"; lmix.inputs[1].default_value = .3
+    lk.new(lichen, lmix.inputs[0])
+    out = mix(nt, lk, out, lc.outputs[0], lmix.outputs[0]).outputs[2]
+    lk.new(out, bs.inputs["Base Color"])
+    bs.inputs["Roughness"].default_value = .85
+    bump = nt.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = .6, .0015
+    hsum = nt.new("ShaderNodeMath"); hsum.operation = "ADD"
+    lk.new(paintm, hsum.inputs[0]); lk.new(wv.outputs["Fac"], hsum.inputs[1])
+    lk.new(hsum.outputs[0], bump.inputs["Height"])
     lk.new(bump.outputs[0], bs.inputs["Normal"])
     return m
 
@@ -648,7 +756,7 @@ M = {
     "in": stone_mat("stone_cellar", (.09, .085, .08), .35, 1.6, streaks=True, moss=False),
     "floor": ground_mat("cellar_floor"),
     "wood": wood_mat("wood_old", (.09, .07, .05)),
-    "sash": wood_mat("wood_sash", (.17, .145, .11), paint=(.05, .085, .06)),
+    "sash": lead_paint_mat("lead_paint_pine"),
     "crate": wood_mat("wood_crate", (.12, .095, .065)),
     "rubble": stone_mat("rubble", (.1, .095, .09), .5, 3.0, streaks=False, moss=False),
     "coal": flat("coal", (.025, .024, .023), .55),
@@ -714,6 +822,26 @@ for o in bpy.data.objects:
         bv = o.modifiers.new("bevel", "BEVEL")
         bv.width, bv.segments = .006 if "sash" in o.name or "frame" in o.name else .01, 2
 
+# the stones round the window, true relief: dense, then displaced by two scales of noise (the pitching's lumps and the
+# sandstone's grit), render only
+_tx0 = bpy.data.textures.new("lumps", "CLOUDS"); _tx0.noise_scale, _tx0.noise_depth = .2, 2
+_tx1 = bpy.data.textures.new("pitch", "CLOUDS"); _tx1.noise_scale, _tx1.noise_depth = .06, 3
+_tx2 = bpy.data.textures.new("grit", "CLOUDS"); _tx2.noise_scale, _tx2.noise_depth = .015, 2
+for o in bpy.data.objects:
+    if o.type != "MESH" or o.get("tag") not in ("stone", "foundation") or o.name in ("foundation", "foundation_plinth", "foundation_tower"):
+        continue
+    bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    lo, hi = Vector([min(b[i] for b in bb) for i in range(3)]), Vector([max(b[i] for b in bb) for i in range(3)])
+    near = max(lo.x - (CX + 4), (CX - 4) - hi.x, 0) == 0 and lo.y < YF + 3 and hi.y > YF - 3 and lo.z < Z0 + 4
+    if not near:
+        continue
+    sd_ = o.modifiers.new("dense", "SUBSURF")
+    sd_.subdivision_type, sd_.levels, sd_.render_levels = "SIMPLE", 3, 3
+    for tx_, st_ in ((_tx0, .03), (_tx1, .028), (_tx2, .008)):            # lumpy, layered, split, gritty
+        dp_ = o.modifiers.new("disp", "DISPLACE")
+        dp_.texture, dp_.strength, dp_.mid_level, dp_.texture_coords = tx_, st_, .5, "GLOBAL"
+    print("RELIEF", o.name)
+
 # ------------------------------------------------------------------ light: the sunset low in the west-north-west, the dusk sky, slits inside
 for o in list(bpy.data.objects):
     if o.type == "LIGHT":
@@ -767,7 +895,7 @@ lo.rotation_euler = (0, 0, 0)
 sc.collection.objects.link(lo)
 # a faint warm glow down on the heap and the plank (sunset bounced in off the far boarded window), so the dark keeps shapes
 ld = bpy.data.lights.new("cellar_glow", "POINT")
-ld.energy, ld.color, ld.shadow_soft_size = float(os.environ.get("INLIGHT", 2.5)), (1, .5, .25), .4
+ld.energy, ld.color, ld.shadow_soft_size = float(os.environ.get("INLIGHT", .35)), (1, .5, .25), .4
 lo = bpy.data.objects.new("cellar_glow", ld)
 lo.location = (CX - 2.2, YI - 1.3, RZ0 + 1.6)
 sc.collection.objects.link(lo)
@@ -887,7 +1015,7 @@ def iron_mat(name):
     W = geo.outputs["Position"]
     n1 = noise(nt, lk, 9.0, 6, .65, W)
     n2 = noise(nt, lk, 60.0, 4, .7, W)
-    col = ramp(nt, lk, n1.outputs["Fac"], [(.35, (.03, .022, .018, 1)), (.55, (.06, .035, .022, 1)), (.72, (.16, .065, .028, 1))])
+    col = ramp(nt, lk, n1.outputs["Fac"], [(.35, (.018, .014, .012, 1)), (.55, (.035, .022, .015, 1)), (.72, (.1, .045, .022, 1))])
     sp = ramp(nt, lk, n2.outputs["Fac"], [(.4, (.8, .8, .8, 1)), (.65, (1.2, 1.1, 1.0, 1))])
     c = mix(nt, lk, col.outputs[0], sp.outputs[0], 1.0, "MULTIPLY")
     lk.new(c.outputs[2], bs.inputs["Base Color"])
@@ -1097,11 +1225,11 @@ for k in ONLY_C:
     fwd3_ = q_ @ Vector((0, 0, -1))
     HOLE3 = Vector((CX - .12, Z0 + WH * .45, -(YF - .18)))                   # three.js: x, y up, z = -north
     j0 = dict(cj)
-    REST = 2.0                                                                # the rest: the hole a third of the frame
+    REST = 3.0                                                                # the rest: the window in a wall of many stones, the hole a quarter of the frame
     C3 = HOLE3 - fwd3_ * REST
     if k in ("cellarfar", "cellarmid"):                                       # on the straight glide from the wide camera to the rest
         Wp = Vector(json.loads((ROOT / "web" / "church2" / "wide_camera.json").read_text())["position"])
-        dW, dK = (HOLE3 - Wp).dot(fwd3_), {"cellarfar": 18.0, "cellarmid": 6.0}[k]
+        dW, dK = (HOLE3 - Wp).dot(fwd3_), {"cellarfar": 18.0, "cellarmid": 8.0}[k]
         j0["position"] = list(Wp + (C3 - Wp) * ((dW - dK) / (dW - REST)))
     else:
         j0["position"] = list(HOLE3 - fwd3_ * {"cellar": REST, "cellar2": REST / 2}[k])

@@ -581,22 +581,27 @@ def coursing(name, axis_pts, z0, z1, face_y, out, skips, bw=.62, bh=.3):
 cellar_skips = [(cxk - .6, cxk + .6) for cxk in (-4.0, CELLAR_OPEN_X, -11.0, -18.0, -25.0)]
 # the north foundation: rock-faced brownstone ashlar (church_parts.ashlar), in 4 m runs, the cellar windows' sills and
 # lintels left clear
-_holes = [(cxk - .64, (OPEN_Z0 if cxk == CELLAR_OPEN_X else PZ + .38) - .14, cxk + .64,
+_holes = [(cxk - .465, (OPEN_Z0 if cxk == CELLAR_OPEN_X else PZ + .38) - .14, cxk + .465,
            (OPEN_Z0 + OPEN_H + .27) if cxk == CELLAR_OPEN_X else PZ + .38 + .62 + .21) for cxk in (-4.0, CELLAR_OPEN_X, -11.0, -18.0, -25.0)]
 for _i, _x in enumerate(np.arange(X_BACK, X_FRONT, 4.0)):
     _x1 = min(_x + 4.0, X_FRONT)
+    _near = _x < CELLAR_OPEN_X + 4 and _x1 > CELLAR_OPEN_X - 4      # by the open window: smaller, rougher stones, as the references
     _ob = parts.ashlar(Matrix.Translation((0, CW + .3, 0)), _x, _x1, PZ + .3, FZ, .1, holes=[h_ for h_ in _holes if h_[0] < _x1 and h_[2] > _x],
-                    seed=100 + _i, name=f"foundation_ashlar_{_i}", tag="stone")
+                    seed=100 + _i, name=f"foundation_ashlar_{_i}", tag="stone",
+                    **({"courses": (.2, .16, .24, .18, .22, .15), "lens": (.22, .55)} if _near else {}))
 # round the open window, everything the way-in sees is faced the same: the plinth course, the north aisle wall (its
 # lancets and buttress feet left clear) and the two buttresses either side, all three of their faces, both stages
 _X0, _X1 = -14.5, -1.0
 # the plinth course under it: big rock-faced blocks with weathered tops, over the clay plinth's flat box
 parts.rock_course(Matrix.Translation((0, CW + .52, 0)), _X0, _X1, PZ, PZ + .34, .6, holes=[(h_[0], 0, h_[2], 0) for h_ in _holes if h_[0] < -7 < h_[2]],
-                  seed=150, name="plinth_rock", tag="stone", weather=.07)
+                  seed=150, name="plinth_rock", tag="stone", weather=.07, lens=(.24, .5))
+# under the open window the plinth course drops to the sill's foot
+parts.rock_course(Matrix.Translation((0, CW + .52, 0)), CELLAR_OPEN_X - .66, CELLAR_OPEN_X + .66, PZ, OPEN_Z0 - .15, .6, seed=175,
+                  name="plinth_rock_under", tag="stone", weather=.025, lens=(.24, .5))
 # the water table where the foundation steps back to the aisle wall: rock-faced blocks, their tops weathered steeply
 # back to the wall, so the ledge never reads as a flat slab
 parts.rock_course(Matrix.Translation((0, CW + .36, 0)), _X0, _X1, FZ - .24, FZ + .08, .42,
-                  holes=[(h_[0], 0, h_[2], 0) for h_ in _holes if h_[3] > FZ - .24], seed=170, name="water_table", tag="stone", weather=.16)
+                  holes=[(h_[0], 0, h_[2], 0) for h_ in _holes if h_[3] > FZ - .24], seed=170, name="water_table", tag="stone", weather=.16, lens=(.24, .5))
 _bx = [(BAYS[k] + BAYS[k + 1]) / 2 for k in range(len(BAYS) - 1)]
 _bx = [b_ for b_ in _bx if _X0 < b_ < _X1]
 _win = [(bx_ - .75 - .16, FZ + 1.4, bx_ + .75 + .16, FZ + 1.6 + 3.4 + 1.2) for bx_ in BAYS if _X0 - 1 < bx_ < _X1 + 1]
@@ -1303,7 +1308,7 @@ if os.environ.get("GLB", "1") == "1":
         for o in list(bpy.data.objects):
             if o.type == "MESH" and (o.get("tag") in ("stone", "foundation", "fence_stone", "fence_iron") and len(o.data.polygons) > 200):
                 dm = o.modifiers.new("dec", "DECIMATE")
-                dm.ratio = {"stone": .06, "fence_stone": .08, "fence_iron": .06}.get(o.get("tag"), .25)
+                dm.ratio = {"stone": .05, "fence_stone": .08, "fence_iron": .06}.get(o.get("tag"), .12)
         # the stone coursing only where the close cameras see it
         for o in list(bpy.data.objects):
             if o.get("tag") == "stone":
