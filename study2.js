@@ -127,7 +127,10 @@ export function createStudy(canvas, { onEvent } = {}) {
   const glassesLoad = loader.loadAsync(keyed('models/web/study_glasses.glb')).catch(() => null);
   const hoverLoad = loader.loadAsync(keyed('models/web/study_hover.glb')).catch(() => null);
   const catLoad = loader.loadAsync(keyed('models/web/study_cat.glb')).catch(() => null);
-  const nocatLoad = new THREE.TextureLoader().loadAsync(keyed(BASE + 'wide_nocat_paint_2x.webp')).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; }).catch(() => null);
+  // the same two renders with the cat gone (only a box round the cat differs), shown while the live cat is up; loaded
+  // only once the room is ready, so they never hold up the first frame
+  const spare = [];   // textures swapped in and out, freed with the rest
+  const nocatLoad = () => Promise.all([tex(BASE + 'wide_nocat_paint_2x.webp').catch(() => null), tex(BASE + 'far_nocat_paint.webp').catch(() => null)]);
   const farLoad = Promise.all([json(BASE + 'far_camera.json'), tex(BASE + 'far_paint.webp')]).catch(() => null);
   const ready = Promise.all([loader.loadAsync(keyed(BASE + 'study.glb')), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint_2x.webp'), glassesLoad, farLoad, hoverLoad]).then(([g, wj, cj, paint, gg, far, hv]) => {
     paintU.paint.value = paint;
@@ -475,13 +478,15 @@ export function createStudy(canvas, { onEvent } = {}) {
     p.P.rig = a => {
       const on = a > 0 && a < 1; cat.visible = on; for (const x of standMeshes) x.visible = !on;
       if (nocat) paintU.paint.value = on ? nocat : paintMain;
+      if (farNocat) paintU.farPaint.value = on ? farNocat : farMain;
       let t = a * total - .2; for (const k in act) act[k].a.setEffectiveWeight(0);
       if (t < 0) t = 0;
       for (const [n, dir] of SEQ) { const d = act[n].d; if (t <= d || n === SEQ[SEQ.length - 1][0] && dir === SEQ[SEQ.length - 1][1]) { const A = act[n].a; A.setEffectiveWeight(1); A.time = dir > 0 ? Math.min(t, d) : Math.max(0, d - Math.min(t, d)); break; } t -= d; }
       if (act.tail_swish) { const A = act.tail_swish.a; A.setEffectiveWeight(on ? 1 : 0); A.time = (a * total) % act.tail_swish.d; }
       mixer.update(0);
     };
-    let nocat = null, paintMain = paintU.paint.value; nocatLoad.then(t => { nocat = t; paintMain = paintU.paint.value; });
+    let nocat = null, farNocat = null, paintMain = paintU.paint.value, farMain = paintU.farPaint.value;
+    ready.then(nocatLoad).then(([w, f]) => { spare.push(w, f, paintU.paint.value, paintU.farPaint.value); nocat = w; farNocat = f; paintMain = paintU.paint.value; farMain = paintU.farPaint.value; });
   }
   // the clock's door, which the painting shows shut: a panel over the case's front wearing the painting's own pixels of
   // it, hung on its edge; behind it, when it opens, the dark inside of the case and the pendulum, brass. While the clock
@@ -533,8 +538,8 @@ export function createStudy(canvas, { onEvent } = {}) {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
     if (scene.environment) scene.environment.dispose();
     roomMat.dispose(); glassesMat.dispose(); lens.geometry.dispose(); lens.material.dispose();
-    if (paintU.paint.value) paintU.paint.value.dispose(); if (church) church.dispose();
-    wideDepthRT.dispose(); farDepthRT.dispose(); if (paintU.farPaint.value) paintU.farPaint.value.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    for (const t of new Set([...spare, paintU.paint.value, paintU.farPaint.value])) if (t) t.dispose(); if (church) church.dispose();
+    wideDepthRT.dispose(); farDepthRT.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
   return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), get eye() { return eye; } };
 }

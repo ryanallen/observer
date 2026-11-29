@@ -38,7 +38,7 @@ M = {
     "brick": m_paint("firebrick", (.05, .028, .02), .95, "cardboard"),                        # noqa: F821
     "soot": mat("soot", (.015, .013, .012), .95),                                           # noqa: F821
     "ember": m_emit("ember", (1, .32, .07), 6.0),                                           # noqa: F821
-    "charred": mat("charred_log", (.03, .02, .015), .9),                                    # noqa: F821
+    "charred": mat("charred_log", (.012, .01, .009), .95),                                    # noqa: F821
     "idol": m_paint("idol_stone", (.03, .035, .03), .5, "blackpaint"),                       # noqa: F821
     "gilt": m_brass("gilt_frame", (.5, .36, .14)),                                          # noqa: F821
     "linen": mat("canvas_back", (.42, .36, .26), .9),                                       # noqa: F821
@@ -89,7 +89,12 @@ def _blocks(m_, scale=2.5, mortar=(.02, .02, .02)):
     br.inputs["Color1"].default_value = (1, 1, 1, 1)
     br.inputs["Color2"].default_value = (.55, .55, .55, 1)
     br.inputs["Mortar"].default_value = (*mortar, 1)
-    nt.links.new(tc.outputs["Object"], br.inputs["Vector"])
+    _sp = _n(nt, "ShaderNodeSeparateXYZ")                                                    # noqa: F821
+    nt.links.new(tc.outputs["Object"], _sp.inputs[0])
+    _cv = _n(nt, "ShaderNodeCombineXYZ")                                                     # noqa: F821  courses run round upright faces
+    nt.links.new(_math(nt, "ADD", _sp.outputs["X"], _sp.outputs["Y"]), _cv.inputs[0])        # noqa: F821
+    nt.links.new(_sp.outputs["Z"], _cv.inputs[1])
+    nt.links.new(_cv.outputs[0], br.inputs["Vector"])
     c = _value_or(nt, _src(nt, "Base Color"), tuple(bs.inputs["Base Color"].default_value))   # noqa: F821
     nt.links.new(_mix(nt, c, br.outputs["Color"], 1.0, "MULTIPLY"), bs.inputs["Base Color"])  # noqa: F821
     _bump(nt, _math(nt, "SUBTRACT", 1.0, br.outputs["Fac"]), .5, .02)                       # noqa: F821
@@ -126,6 +131,14 @@ def _far_windows(m_):
                                             _range(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", fz, .39)), .012, .006)))   # noqa: F821
     c = _mix(nt, c, (.55, .53, .5, 1), bar)                                                 # noqa: F821
     lit = _math(nt, "MULTIPLY", lit, _math(nt, "SUBTRACT", 1.0, bar))                       # noqa: F821
+    # curtains drawn to each side of every window and a blind part way down, lit warm from behind where the room is lit
+    cur = _math(nt, "MULTIPLY", win, _math(nt, "MAXIMUM", _math(nt, "MAXIMUM", _math(nt, "LESS_THAN", fx, .385), _math(nt, "GREATER_THAN", fx, .615)),   # noqa: F821
+                                            _math(nt, "GREATER_THAN", fz, _math(nt, "ADD", .52, _math(nt, "MULTIPLY", wn.outputs["Value"], .1)))))   # noqa: F821
+    curc = _n(nt, "ShaderNodeValToRGB")                                                      # noqa: F821
+    curc.color_ramp.elements[0].color, curc.color_ramp.elements[1].color = (.32, .1, .06, 1), (.55, .48, .32, 1)
+    nt.links.new(wn.outputs["Value"], curc.inputs["Fac"])
+    c = _mix(nt, c, curc.outputs["Color"], cur)                                              # noqa: F821
+    lit = _math(nt, "MULTIPLY", lit, _math(nt, "SUBTRACT", 1.0, _math(nt, "MULTIPLY", cur, .55)))   # noqa: F821
     lap = _n(nt, "ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z", wave_profile="SAW", inputs={"Scale": 1.0})   # noqa: F821
     mp_ = _n(nt, "ShaderNodeMapping")                                                       # noqa: F821
     mp_.inputs["Scale"].default_value = (1, 1, 1 / .11 * .16)
@@ -138,6 +151,11 @@ def _far_windows(m_):
 
 
 _blocks(M["church"], 2.2)
+_blocks(M["brick"], 9.0, (.03, .025, .02))
+_bn = M["brick"].node_tree
+_bsp = _pos_z(_bn)                                                                           # noqa: F821
+_bc = _value_or(_bn, _src(_bn, "Base Color"), (.05, .03, .02, 1))                             # noqa: F821
+_bn.links.new(_mix(_bn, _bc, (.01, .009, .008, 1), _range(_bn, _bsp.outputs["Z"], .15, .65)), _bsdf(M["brick"]).inputs["Base Color"])   # noqa: F821
 import bmesh as _bmesh
 for o in bpy.data.objects:
     if o.type == "MESH" and o.name.endswith("_roof"):
@@ -148,6 +166,69 @@ for o in bpy.data.objects:
         _b.free()
         o.data.update()
 M["far_walls"] = m_paint("far_clapboard", (.5, .48, .44), .6, "trim")                       # noqa: F821
+M["far_trim"] = snow_cap(m_paint("far_trim", (.7, .68, .63), .5, "trim"))                  # noqa: F821
+M["lantern"] = m_emit("lantern", (1, .66, .36), 4.0)                                        # noqa: F821
+
+
+def m_street(name, axis):
+    """Trodden street snow: two pairs of wheel ruts down to grey slush, hoof-churned between, ploughed smooth at the edges."""
+    m_ = m_snow(name, .7)                                                                   # noqa: F821
+    nt = m_.node_tree
+    bs = _bsdf(m_)                                                                          # noqa: F821
+    tc = _n(nt, "ShaderNodeTexCoord")                                                       # noqa: F821
+    sp = _n(nt, "ShaderNodeSeparateXYZ")                                                    # noqa: F821
+    nt.links.new(tc.outputs["Generated"], sp.inputs[0])
+    a = sp.outputs[axis]
+    wob = _math(nt, "MULTIPLY", _noise(nt, .4, detail=2), .03)                             # noqa: F821
+    a = _math(nt, "ADD", a, wob)                                                            # noqa: F821
+    rut = 0.0
+    for c_ in (.3, .4, .6, .7):
+        r_ = _range(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", a, c_)), .03, .012)     # noqa: F821
+        rut = r_ if isinstance(rut, float) else _math(nt, "MAXIMUM", rut, r_)               # noqa: F821
+    churn = _math(nt, "MULTIPLY", _range(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", a, .5)), .3, .1), _range(nt, _noise(nt, 3, detail=6), .4, .7))   # noqa: F821
+    c = _mix(nt, (.75, .77, .82, 1), (.32, .3, .29, 1), _math(nt, "MAXIMUM", rut, _math(nt, "MULTIPLY", churn, .6)))   # noqa: F821
+    nt.links.new(c, bs.inputs["Base Color"])
+    nt.links.new(_mixf(nt, .65, .35, rut), bs.inputs["Roughness"])                          # noqa: F821
+    return m_
+
+
+M["street_e"] = m_street("street_e", "X")
+M["snow_print"] = mat("snow_print", (.5, .56, .7), .75)                                     # noqa: F821  trodden, in its own shade
+# chimney smoke: a thin grey volume, thinning and breaking up as it rises
+M["smoke"] = bpy.data.materials.new("smoke")
+_sn = M["smoke"].node_tree if M["smoke"].use_nodes else None
+M["smoke"].use_nodes = True
+_sn = M["smoke"].node_tree
+_sn.nodes.clear()
+_so = _sn.nodes.new("ShaderNodeOutputMaterial")
+_sv = _sn.nodes.new("ShaderNodeVolumePrincipled")
+_sv.inputs["Color"].default_value = (.55, .55, .58, 1)
+_stc = _sn.nodes.new("ShaderNodeTexCoord")
+_ssp = _sn.nodes.new("ShaderNodeSeparateXYZ")
+_sn.links.new(_stc.outputs["Generated"], _ssp.inputs[0])
+_sr = _math(_sn, "SQRT", _math(_sn, "ADD", _math(_sn, "POWER", _math(_sn, "SUBTRACT", _ssp.outputs["X"], .5), 2.0),       # noqa: F821
+                                    _math(_sn, "POWER", _math(_sn, "SUBTRACT", _ssp.outputs["Y"], .5), 2.0)))      # noqa: F821
+_swid = _math(_sn, "ADD", .12, _math(_sn, "MULTIPLY", _ssp.outputs["Z"], .35))                                     # noqa: F821
+_splume = _range(_sn, _math(_sn, "DIVIDE", _sr, _swid), 1.0, .3)                                                    # noqa: F821
+_snz = _range(_sn, _noise(_sn, 3.0, _stc.outputs["Object"], detail=5, dist=.5, stretch=(1.0, 1.0, .5)), .4, .7)    # noqa: F821
+_sd = _math(_sn, "MULTIPLY", _math(_sn, "MULTIPLY", _splume, _snz), _range(_sn, _ssp.outputs["Z"], 1.0, .0))        # noqa: F821
+_sn.links.new(_math(_sn, "MULTIPLY", _sd, float(os.environ.get("SMOKE", 1.6))), _sv.inputs["Density"])             # noqa: F821
+_sn.links.new(_sv.outputs[0], _so.inputs["Volume"])
+M["street_n"] = m_street("street_n", "Y")
+_fw = M["far_walls"].node_tree
+_fwb = _bsdf(M["far_walls"])                                                                 # noqa: F821
+_foi = _n(_fw, "ShaderNodeObjectInfo")                                                       # noqa: F821
+_framp2 = _n(_fw, "ShaderNodeValToRGB")                                                      # noqa: F821
+_framp2.color_ramp.interpolation = "CONSTANT"
+_pal = [(.42, .43, .42), (.62, .56, .42), (.1, .17, .12), (.24, .06, .05), (.66, .65, .6), (.22, .27, .33)]
+_els = _framp2.color_ramp.elements
+while len(_els) < len(_pal):
+    _els.new(0)
+for _i, (_e, _c) in enumerate(zip(_els, _pal)):
+    _e.position, _e.color = _i / len(_pal), (*_c, 1)
+_fw.links.new(_foi.outputs["Random"], _framp2.inputs["Fac"])
+_fwc = _value_or(_fw, _src(_fw, "Base Color"), (.5, .5, .5, 1))                               # noqa: F821
+_fw.links.new(_mix(_fw, _fwc, _mix(_fw, _framp2.outputs["Color"], (2.0, 2.0, 2.0, 1), 1.0, "MULTIPLY"), 1.0, "MULTIPLY"), _fwb.inputs["Base Color"])   # noqa: F821
 _far_windows(M["far_walls"])
 
 # the clapboards: horizontal laps every 110 mm
@@ -219,27 +300,40 @@ _fsp = _fn.nodes.new("ShaderNodeSeparateXYZ")
 _fn.links.new(_ftc.outputs["Generated"], _fsp.inputs[0])
 _fz = _fsp.outputs["Z"]
 _framp = _fn.nodes.new("ShaderNodeValToRGB")
-_framp.color_ramp.elements[0].color = (1, .55, .16, 1)
+_framp.color_ramp.elements[0].color = (1, .78, .4, 1)
 _framp.color_ramp.elements[1].color = (.9, .15, .02, 1)
-_fn.links.new(_fz, _framp.inputs["Fac"])
+_fn.links.new(_math(_fn, "SUBTRACT", 1.0, _math(_fn, "MULTIPLY", _range(_fn, _fz, .0, 1.0, 1.0, 0.0), 1.0)), _framp.inputs["Fac"])   # noqa: F821
 _fvol = _fn.nodes.new("ShaderNodeVolumePrincipled")
 _fvol.inputs["Density"].default_value = 0.0
 _fn.links.new(_framp.outputs["Color"], _fvol.inputs["Emission Color"])
-_fturb = _range(_fn, _noise(_fn, 9, _ftc.outputs["Object"], detail=6, dist=.6, stretch=(1.0, 1.0, .35)), .35, .7)   # noqa: F821
-_fcore = _math(_fn, "MULTIPLY", _range(_fn, _fz, .0, 1.0, 1.0, 0.0), _fturb)                                       # noqa: F821
-_fn.links.new(_math(_fn, "MULTIPLY", _fcore, float(os.environ.get("FLAME", 18.0))), _fvol.inputs["Emission Strength"])   # noqa: F821
+_fmp = _fn.nodes.new("ShaderNodeMapping")
+_fmp.inputs["Scale"].default_value = (10.0, 10.0, 2.2)
+_fn.links.new(_ftc.outputs["Object"], _fmp.inputs["Vector"])
+_fns = _n(_fn, "ShaderNodeTexNoise", inputs={"Scale": 1.0, "Detail": 6.0, "Roughness": .6, "Distortion": 1.2})   # noqa: F821
+_fn.links.new(_fmp.outputs["Vector"], _fns.inputs["Vector"])
+_fhz = _range(_fn, _ftc.outputs["Object"] if False else _fsp.outputs["Z"], .0, 1.0, 1.0, 0.0)           # noqa: F821  1 at the logs, 0 at the top
+_fedge = _math(_fn, "MULTIPLY", _range(_fn, _fsp.outputs["X"], .0, .18), _range(_fn, _fsp.outputs["X"], 1.0, .82))   # noqa: F821
+_fedge = _math(_fn, "MULTIPLY", _fedge, _math(_fn, "MULTIPLY", _range(_fn, _fsp.outputs["Y"], .0, .3), _range(_fn, _fsp.outputs["Y"], 1.0, .7)))   # noqa: F821
+_ftongue = _range(_fn, _math(_fn, "ADD", _fns.outputs["Fac"], _math(_fn, "MULTIPLY", _math(_fn, "POWER", _fhz, 1.2), .38)), .66, .86)   # noqa: F821
+_fcore = _math(_fn, "MULTIPLY", _ftongue, _fedge)                                                    # noqa: F821
+_fn.links.new(_math(_fn, "MULTIPLY", _fcore, float(os.environ.get("FLAME", 24.0))), _fvol.inputs["Emission Strength"])   # noqa: F821
 _fn.links.new(_fvol.outputs[0], _fo.inputs["Volume"])
 _fn.links.new(_fn.nodes.new("ShaderNodeBsdfTransparent").outputs[0], _fo.inputs["Surface"])
-for i_, (fx, fh, lean) in enumerate(((.18, .2, .1), (.3, .27, -.05), (.4, .17, .15), (.5, .23, -.12), (.62, .15, .05))):
-    p0 = Vector((FB0 + fx, Y0 + .22 + .02 * (i_ % 2), .3))                                 # noqa: F821
-    fl = lathe(f"flame_{i_}", [(.0, 0), (.045, .0), (.052, fh * .25), (.036, fh * .6), (.016, fh * .88), (0, fh)],   # noqa: F821
-               p0, p0 + Vector((lean, 0, 1)), 16, "fireplace")
-    fl.data.materials.clear()
-    fl.data.materials.append(FLAME)
-    fl.visible_shadow = False
+# one volume over the logs: flame tongues where a rising noise beats the height falloff, yellow-white low, red at the tips
+_fb = cube("flame_volume", FB0 + .14, Y0 + .13, .17, FB1 - .14, Y0 + .34, .66, "fireplace")   # noqa: F821
+_fb.data.materials.clear()
+_fb.data.materials.append(FLAME)
+_fb.visible_shadow = False
+# the firebox lined with sooty brick: back, cheeks, the lintel's underside
+cube("firebox_cheek_l", FB0, Y0 + .02, 0, FB0 + .025, Y0 + CHD, FBH, "fireplace")             # noqa: F821
+cube("firebox_cheek_r", FB1 - .025, Y0 + .02, 0, FB1, Y0 + CHD, FBH, "fireplace")             # noqa: F821
+cube("firebox_lintel", FB0, Y0 + .02, FBH - .025, FB1, Y0 + CHD, FBH, "fireplace")            # noqa: F821
+cube("firebox_floor", FB0, Y0 + .02, .035, FB1, Y0 + CHD, .04, "fireplace")                   # noqa: F821
 
+exec(compile((SRC_DIR / "study_out_mats.py").read_text(encoding="utf8"), "study_out_mats", "exec"))   # noqa: F821  the outside in Codex's textures
 # name rules, first match wins: (substring tests, material key)
 RULES = [
+    (("out_icicle",), "ice"), (("out_weeds",), "weed"), (("_gutter", "_downspout"), "gutter"),          # study_outside2
     (("flame_",), None),
     (("eyepiece_glass",), None), (("fg_",), None),                                          # the glasses keep their own
     (("tw_paper",), "paper"), (("tw_platen", "tw_bail_roller"), "tw_rubber"), (("tw_key_top",), "key_top"),
@@ -247,21 +341,27 @@ RULES = [
       "tw_nameplate", "tw_spacebar_arm", "tw_key_lever"), "tw_nickel"),
     (("tw_",), "tw_body"),
     (("glasses_book",), None),
+    (("out_street_e",), "street_e"), (("out_street_n",), "street_n"), (("out_walk",), "snow_path"), (("out_curb",), "garden_wall"),
+    (("_lantern",), "lantern"), (("out_lamp",), "iron"), (("out_tree",), "bark"), (("out_snowfield", "out_snow_"), "snow"), (("out_print",), "snow_print"), (("out_smoke",), "smoke"),
+    (("out_shutter",), "door"), (("house_skin",), "clapboard"),
+    (("_eave_", "_corner_", "_band", "_porch_floor", "_porch_step", "_porch_post"), "far_trim"), (("_found", "_chimney_cap"), "garden_wall"),
     (("church_lancet", "church_belfry_louvre", "church_tower_window", "church_tower_door"), "church_glass"),
     (("church_dead", "church_bush"), "bark"), (("church_fence", "church_gate"), "iron"),
     (("church_",), "church"), (("fed_hill",), "snow"),
     (("board_",), "floor"), (("floor_slab",), "slab"),
     (("skirting", "dado", "cornice", "arch_", "apron", "stool"), "trim"),
     (("_frame_", "_meet", "_mullion_", "_bar_"), "LOWFRAME"), (("house_low_window",), "lit_window"), (("house_front_door",), "door"), (("house_fanlight",), "lit_window"),
+    (("house_porch_column", "house_porch_step"), "far_trim"),                                # painted posts and steps, no boards
     (("house_porch", "house_low_sill"), "clapboard"),
     (("house_cornice", "house_sill_course", "house_corner_cap"), "trim"),
     (("_roof",), "slate"), (("_chimney",), "chimney"),
     (("neighbour_", "brow_house_", "town_house_", "town_far_", "fed_house_"), "far_walls"), (("_walls",), "clapboard"),
     (("house_wall_west_low", "house_wall_south_low", "house_wall_north_low", "house_wall_east_low"), "clapboard"),
+    (("garden_wall",), "garden_wall"),                                                       # before "wall_": the stone garden walls
     (("house_wall",), "walls"), (("wall_",), "walls"),
     (("shutter",), "window"),
     (("chimney_breast",), "walls"), (("firebox",), "brick"), (("surround", "mantel_shelf", "mantel_bed"), "trim"),
-    (("coal_",), "charred"), (("hearth",), "stone"), (("fender",), "brass"), (("grate",), "iron"), (("log_",), "charred"),
+    (("coal_",), "charred"), (("firebox_",), "brick"), (("hearth",), "stone"), (("fender",), "brass"), (("grate",), "iron"), (("log_",), "charred"),
     (("fire_irons_stand", "fire_irons_post"), "iron"), (("fire_iron_",), "brass"),
     (("candlestick",), "brass"), (("candle_",), "wax"), (("mantel_jar",), "ceramic"), (("mantel_idol",), "idol"),
     (("_frame_",), "gilt"), (("canvas_stack",), "CANVAS"), (("_canvas",), "CANVAS"),
@@ -288,8 +388,9 @@ RULES = [
     (("tea_table", "tea_tray"), "walnut"),
     (("coat_hook",), "brass"), (("coat", "scarf"), "wool_coat"),
     (("crumpled",), "paper"), (("wastebasket",), "walnut"),
+    (("brow_retaining_wall",), "garden_wall"), (("brow_slope",), "snow"),
     (("garden_path",), "snow_path"), (("ground_near", "terrace_"), "snow"),
-    (("picket",), "clapboard"), (("garden_wall",), "garden_wall"), (("garden_shrub",), "evergreen"),
+    (("picket",), "far_trim"), (("garden_wall",), "garden_wall"), (("garden_shrub",), "evergreen"),
     (("tree_", "garden_tree"), "bark"),
 ]
 TAG_DEFAULT = {"wall": "walls", "window": "window", "floor": "floor", "ext": "clapboard", "fireplace": "trim",
@@ -533,12 +634,19 @@ _wn.links.new(_wtc.outputs["Generated"], _wdot.inputs[0])
 _wdot.inputs[1].default_value = tuple(sun_pos)                                               # noqa: F821
 _glow = _math(_wn, "POWER", _math(_wn, "MAXIMUM", _wdot.outputs["Value"], 0.0), 24.0)          # noqa: F821
 _wc = _mix(_wn, _wr.outputs["Color"], (1, .6, .3, 1), _glow, "ADD")                          # noqa: F821
+_cmp = _wn.nodes.new("ShaderNodeMapping")
+_cmp.inputs["Scale"].default_value = (3.0, 3.0, 14.0)
+_wn.links.new(_wtc.outputs["Generated"], _cmp.inputs["Vector"])
+_cl = _range(_wn, _noise(_wn, 1.0, _cmp.outputs["Vector"], detail=6, rough=.6, dist=.4), .5, .68)                  # noqa: F821
+_cl = _math(_wn, "MULTIPLY", _cl, _math(_wn, "MULTIPLY", _range(_wn, _wsp.outputs["Z"], .02, .08), _range(_wn, _wsp.outputs["Z"], .45, .2)))   # noqa: F821
+_ccol = _mix(_wn, (.95, .5, .32, 1), (.28, .2, .3, 1), _range(_wn, _wsp.outputs["Z"], .05, .35))                    # noqa: F821
+_wc = _mix(_wn, _wc, _ccol, _math(_wn, "MULTIPLY", _cl, .8))                                                        # noqa: F821
 _below = _range(_wn, _wsp.outputs["Z"], 0.0, -.05)                                           # noqa: F821
 _wc = _mix(_wn, _wc, (.06, .06, .09, 1), _below)                                             # noqa: F821
 _wn.links.new(_wc, bg.inputs["Color"])                                                       # noqa: F821
 bg.inputs["Strength"].default_value = float(os.environ.get("SKY", .55))                     # noqa: F821
-sd.energy = float(os.environ.get("SUN", 6.0))                                               # noqa: F821
-sd.color = (1, .52, .26)                                                                    # noqa: F821  a low winter sun, orange
+sd.energy = float(os.environ.get("SUN", 5.0))                                               # noqa: F821
+sd.color = (1, .6, .38)                                                                    # noqa: F821  a low winter sun, orange
 sd.angle = math.radians(1.5)                                                                # noqa: F821
 fd.energy = 0                                                                               # noqa: F821  no flat fill: the sky does it
 sun.visible_glossy = True                                                                   # noqa: F821
@@ -564,7 +672,9 @@ for o in bpy.data.objects:
         break
 _cn = M["charred"].node_tree
 _cb = _cn.nodes["Principled BSDF"]
-_crack = _range(_cn, _noise(_cn, 60, detail=6, dist=.8), .68, .74)                            # noqa: F821
+_cvor = _n(_cn, "ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", inputs={"Scale": 150.0})       # noqa: F821
+_cn.links.new(_n(_cn, "ShaderNodeTexCoord").outputs["Object"], _cvor.inputs["Vector"])               # noqa: F821
+_crack = _math(_cn, "MULTIPLY", _range(_cn, _cvor.outputs["Distance"], .03, .0), _range(_cn, _noise(_cn, 6, detail=3), .5, .68))   # noqa: F821
 _cn.links.new(_mix(_cn, (0, 0, 0, 1), (1, .3, .05, 1), _crack), _cb.inputs["Emission Color"])   # noqa: F821
 _cb.inputs["Emission Strength"].default_value = float(os.environ.get("EMBER", 3.5))          # noqa: F821
 light("fire", "POINT", ((FB0 + FB1) / 2, Y0 + .22, .42), float(os.environ.get("FIRE", 14)), (1, .4, .13), .12)   # noqa: F821

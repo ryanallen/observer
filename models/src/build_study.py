@@ -40,7 +40,7 @@ from mathutils import Matrix, Quaternion, Vector
 from bpy_extras.object_utils import world_to_camera_view
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "preview" / "study2" / "beauty"
+OUT = Path(os.environ["OUTDIR"]) if os.environ.get("OUTDIR") else ROOT / "preview" / "study2" / "beauty"   # OUTDIR: a test run elsewhere
 OUT.mkdir(parents=True, exist_ok=True)
 SRC_DIR = ROOT / "src"
 sys.path.insert(0, str(SRC_DIR))
@@ -749,6 +749,37 @@ tail = empty("cat_tail", (-.15, -.02, .04), "hover", cat)                      #
 tc = curve("cat_tail_curve", [(0, 0, 0), (-.03, -.1, -.01), (.06, -.18, -.015), (.18, -.15, -.02), (.24, -.08, -.02)], .018, "hover", 10)
 tc.parent = tail
 tc.data.bevel_factor_mapping_end = "SPLINE"
+# the stand-in above stays only as the page's hover node (exported in GLB=1); the renders show the real cat: console 15's
+# rigged cat (models/study_cat.glb, already placed at this spot), in its 'wake' action's first frame, which is exactly
+# where the page's live cat starts when it wakes, baked to a static mesh
+CAT_STANDIN = {o.name for o in [cat] + list(cat.children_recursive)}
+_before = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=str(ROOT / "study_cat.glb"))
+_imp = [o for o in bpy.data.objects if o not in _before]
+_rig = next(o for o in _imp if o.type == "ARMATURE")
+_wake = next(a for a in bpy.data.actions if a.name.split("_")[0] == "wake" or a.name.startswith("wake"))
+_rig.animation_data_create()
+_rig.animation_data.action = _wake
+if getattr(_rig.animation_data, "action_slot", None) is None and getattr(_wake, "slots", None):
+    _rig.animation_data.action_slot = _wake.slots[0]
+bpy.context.scene.frame_set(int(round(_wake.frame_range[0])))
+bpy.context.view_layer.update()
+_dg = bpy.context.evaluated_depsgraph_get()
+_cm = next(o for o in _imp if o.type == "MESH")
+_me = bpy.data.meshes.new_from_object(_cm.evaluated_get(_dg), preserve_all_data_layers=False, depsgraph=_dg)
+cat_real = bpy.data.objects.new("cat_real", _me)
+bpy.context.scene.collection.objects.link(cat_real)
+cat_real.matrix_world = _cm.matrix_world.copy()
+cat_real["tag"] = "hover"
+_wake_name = _wake.name
+for o in _imp:
+    bpy.data.objects.remove(o, do_unlink=True)
+for a in [a for a in bpy.data.actions if a.users == 0]:
+    bpy.data.actions.remove(a)
+bpy.context.scene.frame_set(1)
+_cz = [cat_real.matrix_world @ v.co for v in _me.vertices]
+print("CAT_REAL", len(_me.vertices), "verts, action", _wake_name, "bbox",
+      tuple(round(min(p[i] for p in _cz), 3) for i in range(3)), tuple(round(max(p[i] for p in _cz), 3) for i in range(3)))
 # the globe on its stand by the bookcase
 gl = Vector((2.25, -1.25, 0))
 for i in range(3):
@@ -822,7 +853,9 @@ for i, (x, z, w, h_) in enumerate(((-.4, 2.25, .5, .3),)):
     frame(f"south_painting_{i}_f", e, w, h_, .035, .04, "art")
 
 # ------------------------------------------------------------------ outside: the brow of College Hill, the garden, the roofs of the lower town
-cube("ground_near", -400, -400, GROUND - .2, 400, 400, GROUND, "ext")
+cube("ground_near", X0 - WT - 4.62, -400, GROUND - .2, 400, 400, GROUND, "ext")    # the brow: west of the garden wall the hill drops to the town
+cube("brow_retaining_wall", X0 - WT - 4.62, -60, GROUND - 6.4, X0 - WT - 4.3, 60, GROUND + .02, "ext")
+cube("brow_slope", X0 - WT - 10.0, -400, GROUND - 6.2, X0 - WT - 4.62, 400, GROUND - 6.0, "ext")
 cube("garden_wall_w", X0 - WT - 4.5, -14, GROUND, X0 - WT - 4.3, 14, GROUND + 1.4, "ext")
 cube("garden_wall_s", X0 - WT - 4.5, Y0 - WT - 5.5, GROUND, 14, Y0 - WT - 5.3, GROUND + 1.4, "ext")
 for i in range(9):                                                   # garden trees, bare in winter: trunk and a crown of clay
@@ -867,9 +900,9 @@ for j in range(6):
 
 for j in range(12):
     if j < 6:
-        house(f"neighbour_n_{j}", rng_far.uniform(-10, 22), HY1 + 17 + rng_far.uniform(0, 10), GROUND, rng_far.uniform(7, 10), rng_far.uniform(8, 10), rng_far.uniform(6, 8.5), rng_far.uniform(-.1, .1))
+        house(f"neighbour_n_{j}", rng_far.uniform(-10, 22), HY1 + 28 + rng_far.uniform(0, 6), GROUND, rng_far.uniform(7, 10), rng_far.uniform(8, 10), rng_far.uniform(6, 8.5), rng_far.uniform(-.1, .1))
     else:
-        house(f"neighbour_e_{j}", HX1 + 20 + rng_far.uniform(0, 10), rng_far.uniform(-14, 18), GROUND, rng_far.uniform(7, 10), rng_far.uniform(8, 10), rng_far.uniform(6, 8.5), math.pi / 2 + rng_far.uniform(-.1, .1))
+        house(f"neighbour_e_{j}", HX1 + 31 + rng_far.uniform(0, 6), rng_far.uniform(-14, 18), GROUND, rng_far.uniform(7, 10), rng_far.uniform(8, 10), rng_far.uniform(6, 8.5), math.pi / 2 + rng_far.uniform(-.1, .1))
 rng_fh = random.Random(1888)
 LOW = GROUND - 6                                                     # the valley floor as the window sees it (the first terrace runs on west)
 FH = Vector((-372.0, -40.0, LOW))
@@ -925,6 +958,8 @@ _root.location = CB
 _root.scale = (CHURCH_SCALE,) * 3
 bpy.context.view_layer.update()
 print("CHURCH", tuple(round(v, 1) for v in CB), "aim", tuple(CHURCH_AIM))
+exec(compile((SRC_DIR / "study_outside.py").read_text(encoding="utf8"), "study_outside", "exec"))
+exec(compile((SRC_DIR / "study_outside2.py").read_text(encoding="utf8"), "study_outside2", "exec"))
 # ------------------------------------------------------------------ the view out: a clay picture of the lower town, Federal Hill and the church,
 # set up behind each window square to the camera ray, and seen only through the glass (Light Path: transparent depth > 0)
 CAM_FWD = fwd
@@ -1067,6 +1102,7 @@ for dev in ("OPTIX", "CUDA"):
     except Exception:
         continue
 sc.cycles.samples = int(os.environ.get("SAMPLES", 128))
+sc.render.resolution_percentage = int(os.environ.get("PCT", 100))          # PCT: a smaller test render
 sc.cycles.use_denoising = True
 sc.view_settings.view_transform = "AgX"
 sc.cycles.transparent_max_bounces = 16
@@ -1225,14 +1261,14 @@ def passes_and_json(k, cam, focus_pt, note):
     return near, far, voids
 
 
-def hide_for(view):
+def hide_for(view, nocat=False):
     for o in bpy.data.objects:
-        o.hide_render = False
+        o.hide_render = o.name in CAT_STANDIN or (nocat and o.name == "cat_real")
     if view == "side":                                               # from the east, the town and the near floor go
         for o in bpy.data.objects:
             if o.get("tag") in ("ext", "view") or o.name.startswith("board_") or o.name == "floor_slab":
                 o.hide_render = True
-    if view in ("top", "far", "close", "church"):                      # the view cards only work square-on from the wide camera
+    if view in ("top", "far", "close", "church", "fire"):                      # the view cards only work square-on from the wide camera
         for o in bpy.data.objects:
             if o.get("tag") == "view":
                 o.hide_render = True
@@ -1269,6 +1305,7 @@ VIEWS = {
     "close": dict(pos=CLOSE_POS, rot=CLOSE_ROT),
     "far": dict(pos=FAR_POS, w=5120, h=2880),
     "church": dict(pos=EYE + LOOK * (G.EYE_Z + .03), rot=CLOSE_ROT, fov=math.radians(7.2), w=1440, h=1440),
+    "fire": dict(pos=Vector(((FB0 + FB1) / 2 + .5, Y0 + 2.4, 1.1)), rot=(Vector(((FB0 + FB1) / 2, Y0 + .25, .3)) - Vector(((FB0 + FB1) / 2 + .5, Y0 + 2.4, 1.1))).to_track_quat("-Z", "Y"), fov=math.radians(30), w=1280, h=720),
     "top": dict(pos=Vector((0, 0, 30)), ortho=7.8, rot=Vector((0, 0, -1)).to_track_quat("-Z", "Y"), w=1500, h=1000),
     "side": dict(pos=Vector((30, 0, 1.45)), ortho=7.2, rot=Vector((-1, 0, 0)).to_track_quat("-Z", "Y"), w=1500, h=1000),
 }
@@ -1280,7 +1317,7 @@ for name in [n_ for n_ in ONLY if n_ in VIEWS]:
                    near=.005 if name == "close" else (.02 if name == "church" else .1))
     stats["proj"][name] = {kk: proj(cam, p) for kk, p in PTS.items()}
     sc.render.image_settings.file_format, sc.render.image_settings.color_depth = "PNG", "8"
-    sc.render.filepath = str(OUT / (f"{name}_render.png" if name in ("wide", "close", "far", "church") else f"{name}.png"))
+    sc.render.filepath = str(OUT / (f"{name}_render.png" if name in ("wide", "close", "far", "church", "fire") else f"{name}.png"))
     bpy.ops.render.render(write_still=True)
     if name in ("wide", "close", "far"):
         fp = EYE if name == "close" else Vector((D["x1"] - .3, -1.0, dz))
@@ -1288,6 +1325,24 @@ for name in [n_ for n_ in ONLY if n_ in VIEWS]:
                 "study2 render: the far camera, same rotation, on the line close -> wide at 1.9x (the room about half the frame wide)" if name == "far" else
                 "study2 render: the eyepiece camera, behind the left eyepiece, looking west along the field glasses out of the "
                 "window at the church (its own rotation: the move out turns from it to the wide camera's)")
+        if name in ("wide", "far") and os.environ.get("NOCAT", "1") == "1":
+            # the same frame with the cat gone (the page shows it while the live cat is up), rendered only in a box round the
+            # cat and its shadow; models/src/study_nocat.py lays that box into the full render, so all else is the same pixels
+            from bpy_extras.object_utils import world_to_camera_view
+            hide_for(name, nocat=True)
+            _c = [cat_real.matrix_world @ Vector(c_) for c_ in cat_real.bound_box]
+            _c += [p_ + Vector((dx_, dy_, 0)) for p_ in _c for dx_ in (-.25, .25) for dy_ in (-.25, .25)]
+            _uv = [world_to_camera_view(sc, cam, p_) for p_ in _c]
+            bx_ = [max(0.0, min(u.x for u in _uv) - .02), min(1.0, max(u.x for u in _uv) + .02),
+                   max(0.0, min(u.y for u in _uv) - .03), min(1.0, max(u.y for u in _uv) + .03)]
+            sc.render.use_border, sc.render.use_crop_to_border = True, True
+            sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = bx_
+            sc.render.filepath = str(OUT / f"{name}_nocat_patch.png")
+            bpy.ops.render.render(write_still=True)
+            sc.render.use_border = False
+            stats.setdefault("nocat_border", {})[name] = bx_
+            (OUT / f"{name}_nocat_border.json").write_text(json.dumps(bx_))
+            hide_for(name)
         near, far, voids = passes_and_json(name, cam, fp, note)
         stats["passes"][name] = {"near": near, "far": far, "void_px": voids}
     bpy.data.objects.remove(cam, do_unlink=True)
@@ -1312,8 +1367,8 @@ if (OUT / "stats.json").exists():                                     # a partia
 if os.environ.get("GLB", "0") == "1":
     # the page's projection model: the room, the house and its garden (what the renders' cameras see near), no town, no hill,
     # no view cards or lights; one flat material; node names kept (field_glasses, eyepiece_center, cat, clock, desk_page)
-    for o in [o for o in bpy.data.objects if o.type in ("LIGHT", "CAMERA")]:
-        bpy.data.objects.remove(o, do_unlink=True)
+    for o in [o for o in bpy.data.objects if o.type in ("LIGHT", "CAMERA") or o.name == "cat_real"]:
+        bpy.data.objects.remove(o, do_unlink=True)                   # the page has the real cat as its own model
     FARN = ("town_far_", "fed_house_", "church_", "fed_hill", "terrace_", "flame_")
 
     def _parents(o):
