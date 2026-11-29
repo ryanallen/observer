@@ -1072,6 +1072,8 @@ export function createBay(canvas) {
     snowMat.uniforms.amt.value = under * (cu ? 1 : 0) * (1 - deep * .4); if (cu) buoyLight.intensity = 0;
     // the floor loads once the dive is chosen; the surface is let go once it is far overhead
     if ((st.diveArmed || st.dive > 0) && !floorReadying) readyFloor();
+    if (st.dive > 0) loadAngler();
+    drawAngler(dt, lampPos.y, cu, fl);
     if (!surfaceFreed && camera.position.y < -12 && d > .5) freeSurface();
     // the boat's lights go out of sight from deep down
     lit.visible = true;
@@ -1147,6 +1149,35 @@ export function createBay(canvas) {
   // once the surface is ready, the floor (box, stone, seabed, silt) loads too and is made ready the same way, a piece at a
   // time, so the dive never waits on it
   // gate: the page says when the screen is quiet enough for a stall to go unseen
+  // ---- the anglerfish (the owner: modelled, textured and rigged, swimming right to left across the screen as the lamp goes
+  // down; console 11's models/web/anglerfish.glb, 0.42 m, facing -X, its lure a node 'lure'): it crosses once, between the
+  // camera and the lamp, lit only by its own lure and the lamp, swimming and slowly working its jaw ----
+  const angler = { root: null, mixer: null, light: null, t: -1, loading: null };
+  const ANGLER_S = 6.5, ANGLER_DUR = 11;
+  const loadAngler = () => angler.loading || (angler.loading = loader.loadAsync('models/web/anglerfish.glb').then(gl => {
+    const r = gl.scene; r.scale.setScalar(ANGLER_S); r.visible = false;
+    r.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material && o.material.name === 'esca') o.material.fog = false; } });
+    const lure = r.getObjectByName('lure');
+    angler.light = new THREE.PointLight(0x4dffd1, 14, 4.5, 1.4); (lure || r).add(angler.light);
+    angler.mixer = new THREE.AnimationMixer(r); for (const c of gl.animations) angler.mixer.clipAction(c).play();
+    scene.add(r); angler.root = r;
+  }).catch(e => console.warn('anglerfish', e)));
+  const _av = new THREE.Vector3(), _aq = new THREE.Quaternion();
+  const drawAngler = (dt, lampY, camUnder, fl) => {
+    if (!angler.root) return;
+    // once, while the lamp goes down through the dark (well under, and before the floor)
+    if (angler.t < 0 && camUnder && camera.position.y < -2 && lampY < -8 && fl < .05) angler.t = 0;
+    if (angler.t < 0 || angler.t > ANGLER_DUR) { angler.root.visible = false; return; }
+    angler.t += dt; const k = angler.t / ANGLER_DUR;
+    angler.mixer.update(dt);
+    // in the camera's own space: 9 m in front, from past the right edge to past the left, a little below the lamp, drifting
+    const zc = 9, hh = zc * Math.tan(camera.fov * Math.PI / 360), hw = hh * camera.aspect;
+    _av.set((1.25 - 2.5 * k) * hw, (-.28 + .08 * Math.sin(angler.t * .7)) * hh, -zc).applyMatrix4(camera.matrixWorld);
+    angler.root.position.copy(_av);
+    // facing the way it swims (its -X along the screen's left), turned a few degrees toward the camera, nosing a little
+    angler.root.quaternion.copy(camera.quaternion).multiply(_aq.setFromEuler(new THREE.Euler(.06 * Math.sin(angler.t * .5), -.35, .05 * Math.sin(angler.t * .9))));
+    angler.root.visible = true;
+  };
   // the floor is ready once its models are loaded and every one of them is on the graphics card; until then the dive
   // holds back from the bottom (the page reads floorReady)
   let floorReady = false, floorReadying = null;
@@ -1160,5 +1191,5 @@ export function createBay(canvas) {
     composer.renderTarget1.dispose(); composer.renderTarget2.dispose();
     removeEventListener('resize', resize); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, look, render, screen, stoneScreen, hoverSpots, rockBuoy, ready, dispose, warm: warmAll, renderer, scene, camera, get focusUv() { return focusAt.clone(); }, get lampY() { return lampPos.y; }, get box() { return box; }, get floorReady() { return floorReady; } };
+  return { swimAngler: () => { loadAngler(); angler.t = 0; }, st, look, render, screen, stoneScreen, hoverSpots, rockBuoy, ready, dispose, warm: warmAll, renderer, scene, camera, get focusUv() { return focusAt.clone(); }, get lampY() { return lampPos.y; }, get box() { return box; }, get floorReady() { return floorReady; } };
 }
