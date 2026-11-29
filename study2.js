@@ -518,6 +518,9 @@ export function createStudy(canvas, { onEvent } = {}) {
     let nocat = null, farNocat = null, paintMain = paintU.paint.value, farMain = paintU.farPaint.value, asked = false;
     p.P.prefetch = () => {
       if (asked) return; asked = true;
+      // the live cat is drawn, not rendered: 4x MSAA on the room's target from now on, so its outline is as soft as the
+      // render's (only for a viewer who goes for the cat)
+      if (renderer.capabilities.isWebGL2 && !rt.samples) { rt.samples = 4; rt.dispose(); }
       ready.then(nocatLoad).then(([w, f]) => {
         if (!w || !f) return;
         renderer.initTexture(w); renderer.initTexture(f);
