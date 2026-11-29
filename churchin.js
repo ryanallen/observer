@@ -50,7 +50,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       vec4 lay(sampler2D p, sampler2D d, mat4 vp, float feather) {
         vec4 c = vp * vec4(vR, 1.0); if (c.w <= 0.0) return vec4(0.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
-        vec2 e = min(uv, 1.0 - uv); float k = smoothstep(0.0, feather, min(e.x, e.y)) * step(n.z * .5 + .5, texture2D(d, uv).r + .0004);
+        vec2 e = min(uv, 1.0 - uv); float k = smoothstep(0.0, feather, min(e.x, e.y)) * step(n.z * .5 + .5, texture2D(d, uv).r + .0012);
         return vec4(texture2D(p, uv).rgb, k);
       }
       void main() {
@@ -79,6 +79,47 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       }` });
 
   const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+  let held = null;
+  // dust in the air, live over the renders: motes drifting in the light that comes in (the low sun through the apse's
+  // empty lancet down the nave, the narrow beam onto the ankh, the slit across the vestry's shelves), all but invisible
+  // outside it. Three's coordinates: Blender (x, y, z) is (x, z, -y)
+  const SHAFTS = [
+    { o: new THREE.Vector3(-37, 5.6, 0), d: new THREE.Vector3(.99, -.12, -.07), r: .9, len: 30, c: new THREE.Color(1, .72, .45), n: 1400 },
+    { o: new THREE.Vector3(-23.9, 16.5, 5.2), d: new THREE.Vector3(-30.45, 3.6, 0).sub(new THREE.Vector3(-23.9, 16.5, 5.2)).normalize(), r: .5, len: 14.5, c: new THREE.Color(1, .78, .5), n: 700 },
+    { o: new THREE.Vector3(-26.6, 3.9, -9.8), d: new THREE.Vector3(-30.42, 1.4, -6.9).sub(new THREE.Vector3(-26.6, 3.9, -9.8)).normalize(), r: .35, len: 5.4, c: new THREE.Color(1, .66, .4), n: 600 } ];
+  const motes = (() => {
+    const N = SHAFTS.reduce((a, x) => a + x.n, 0), pos = new Float32Array(N * 3), seed = new Float32Array(N * 4); let i = 0;
+    const t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), v = new THREE.Vector3();
+    for (const [k, sh] of SHAFTS.entries()) {
+      t1.set(0, 1, 0).cross(sh.d).normalize(); t2.copy(sh.d).cross(t1).normalize();
+      for (let j = 0; j < sh.n; j++, i++) {
+        const a = Math.random() * 6.283, rr = sh.r * Math.sqrt(Math.random()) * 1.3;
+        v.copy(sh.o).addScaledVector(sh.d, Math.random() * sh.len).addScaledVector(t1, Math.cos(a) * rr).addScaledVector(t2, Math.sin(a) * rr);
+        pos.set([v.x, v.y, v.z], i * 3); seed.set([Math.random(), Math.random(), k, .5 + Math.random()], i * 4);
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+    const u = { time: { value: 0 }, px: { value: 1 }, amount: { value: 1 },
+      so: { value: SHAFTS.map(x => x.o) }, sd: { value: SHAFTS.map(x => x.d) }, sr: { value: SHAFTS.map(x => x.r) }, sc: { value: SHAFTS.map(x => x.c) } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: `attribute vec4 seed; uniform float time, px, amount; uniform vec3 so[3], sd[3], sc[3]; uniform float sr[3]; varying vec3 vC;
+        void main() {
+          vec3 p = position + vec3(sin(time * (.11 + seed.x * .2) + seed.y * 6.28), sin(time * (.07 + seed.y * .15) + seed.x * 6.28) * .6 - .1 * fract(time * .01 + seed.x), cos(time * (.09 + seed.x * .17) + seed.y * 4.0)) * .22;
+          int k = int(seed.z + .5); vec3 o = k == 0 ? so[0] : k == 1 ? so[1] : so[2], d = k == 0 ? sd[0] : k == 1 ? sd[1] : sd[2], c = k == 0 ? sc[0] : k == 1 ? sc[1] : sc[2];
+          float r = k == 0 ? sr[0] : k == 1 ? sr[1] : sr[2];
+          vec3 q = p - o; float along = dot(q, d); float off = length(q - d * along);
+          float lit = 1.0 - smoothstep(r * .6, r * 1.1, off);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+          float sz = clamp(px * (1.2 + seed.w * 1.4) * 14.0 / max(1.0, -mv.z), .8, 6.0);
+          gl_PointSize = sz;
+          vC = c * lit * amount * (.5 + .5 * sin(time * (1.1 + seed.x * 2.0) + seed.y * 30.0)) * .55;
+        }`,
+      fragmentShader: `varying vec3 vC; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; gl_FragColor = vec4(vC * exp(-r * 3.0), 0.0); }` });
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 5;
+    return { pts, u, geo, mat };
+  })();
+  scene.add(motes.pts);
   let cams = null, door = null, cipher = null, cipherRest = null; const tomes = [];
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const AV = '?' + (new URL(import.meta.url).searchParams.toString() || 'v=a1');
@@ -123,6 +164,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     TOMES.forEach((n, i) => { const t = lift(n); if (t) tomes.push(Object.assign(t, { i, name: n, t: -1, was: false })); });
     const cam = j => ({ pos: new THREE.Vector3().fromArray(j.position), q: new THREE.Quaternion().fromArray(j.quaternion), P: new THREE.Matrix4().fromArray(j.projectionMatrix), j });
     cams = { nave: cam(nj), vest: cam(vj) };
+    motes.pts.visible = false;
     // what each render's camera saw, as depth, once (the door and the book shut, as they were rendered)
     for (const [c, rtD, vpU, posU] of [[cams.nave, naveRT, paintU.naveVP, paintU.navePos], [cams.vest, vestRT, paintU.vestVP, paintU.vestPos]]) {
       const v = new THREE.Matrix4().compose(c.pos, c.q, new THREE.Vector3(1, 1, 1)).invert(); vpU.value.multiplyMatrices(c.P, v); posU.value.copy(c.pos);
@@ -131,7 +173,18 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       // depth only (a plain material: the room's own samples these very depth targets, which would be a feedback loop)
       scene.overrideMaterial = depthOnly; renderer.setRenderTarget(rtD); renderer.render(scene, dc); renderer.setRenderTarget(null); scene.overrideMaterial = null;
     }
+    motes.pts.visible = true;
     if (cipher) paintU.glowPos.value.copy(cipher.c);
+    // the ledger itself (bake_ledger.py: the measured model, its leather, tooling, bands, brass and pages baked), shown in
+    // the hand in place of the shelf's painted one; lit warm from the vestry's slit and the room's dim fill
+    loader.loadAsync(keyed(BASE + 'ledger.glb')).then(lg => {
+      held = lg.scene; held.visible = false; scene.add(held);
+      held.traverse(x => { if (x.isMesh) { x.frustumCulled = false; owned.push(x.geometry, x.material, x.material.map, x.material.roughnessMap); x.material.envMapIntensity = 0;
+        // drawn into the room's target, which is shown as is: encode its light here, and alpha 0 (not the painting)
+        x.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n gl_FragColor = vec4(pow(max(gl_FragColor.rgb, 0.0), vec3(1.0 / 2.2)), 0.0);'); }; } });
+      const key = new THREE.DirectionalLight(0xffc896, 2.6); key.position.set(-26, 6, -3); key.target.position.copy(cipher ? cipher.c : new THREE.Vector3());
+      scene.add(key, key.target, new THREE.HemisphereLight(0x8a7a6a, 0x1a1210, .9));
+    }).catch(() => {});
     pagesLoad().then(([n1, n2, cs, gl]) => { lensU.tome1.value = n1; lensU.tome2.value = n2; lensU.cipherPage.value = cs; lensU.glyphs.value = gl; owned.push(n1, n2, cs, gl); });
     resize();
   });
@@ -271,7 +324,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
 
   const render = dt => {
     if (!cams) return;
-    time += dt; lensU.time.value = time;
+    time += dt; lensU.time.value = time; motes.u.time.value = time; motes.u.px.value = renderer.getPixelRatio() * Math.min(1.4, Math.max(.7, Math.min(W, H) / 800));
     const idleX = Math.sin(time * .17) * .55, idleY = Math.sin(time * .11 + 1.3) * .35, e = 1 - Math.exp(-dt * 4);
     view.x += ((pointerActive ? look.x : idleX) - view.x) * e; view.y += ((pointerActive ? look.y : idleY) - view.y) * e;
     // the move, nave to vestry: the distance to the shelves shrinking by the same share each moment; then, going down,
@@ -309,6 +362,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       cipher.o.position.copy(cipherRest).add(new THREE.Vector3(.18 * ss(st.take, 0, .3), .05 * t, 0)).add(toEye);
       cipher.o.quaternion.copy(cipher.q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -1.35 * ss(st.take, .1, .7)));
       cipher.o.visible = st.read < .05 && st.take < .98;
+      if (held) { held.visible = cipher.o.visible && st.take > .03; held.position.copy(cipher.o.position); held.quaternion.copy(cipher.o.quaternion); if (held.visible) cipher.o.visible = false; }
       const c = scr(cipher.o.position.clone().add(new THREE.Vector3(0, .2, 0)));
       lensU.cue.value = st.cue * st.pulse; lensU.cuePx.value.set(c.x * pr, c.y * pr, pxPerM(cipher.o.position) * .25 * pr);
       paintU.glow.value = st.cue * st.pulse;
@@ -376,7 +430,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     for (const t of owned) if (t && t.dispose) t.dispose();
-    roomMat.dispose(); lens.material.dispose(); lens.geometry.dispose(); focusT.dispose();
+    motes.geo.dispose(); motes.mat.dispose(); roomMat.dispose(); lens.material.dispose(); lens.geometry.dispose(); focusT.dispose();
     for (const r of [rt, naveRT, vestRT]) r.dispose();
     if (stair) for (const x of stair.own) if (x.dispose) x.dispose();
     renderer.dispose();
