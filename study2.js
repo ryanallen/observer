@@ -54,7 +54,7 @@ const PIECES = [
 const GLASS_R = .0126;          // the eyepiece's glass, its radius in metres (measured on the close render)
 const SHIFT_ROOM = .045;        // the pointer's shift, as a share of the view kept free round it (about 2% of the frame)
 // the church as the page holds it (lab3d.js churchFrame): covering the screen a little larger than it, held at the top
-const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02;
+const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = .5;   // as the page and the lab frame the church in the stone
 
 export function createStudy(canvas, { onEvent } = {}) {
   const mobile = matchMedia('(pointer: coarse)').matches;
@@ -321,7 +321,7 @@ export function createStudy(canvas, { onEvent } = {}) {
   const setChurchFrame = () => {
     const iw = church.image.naturalWidth || church.image.width, ih = church.image.naturalHeight || church.image.height;
     const sc = Math.max(W / iw, H / ih) * CHURCH_ZOOM, hh = (H / 2 + CHURCH_SHIFT * H) / sc;
-    lensU.csize.value.set(iw, ih); path.cmid0 = Math.max(hh, Math.min(ih - hh, 0)); lensU.cmid.value.set(iw / 2, path.cmid0);
+    lensU.csize.value.set(iw, ih); path.cmid0 = Math.max(hh, Math.min(ih - hh, CHURCH_FOCUS * ih)); lensU.cmid.value.set(iw / 2, path.cmid0);
     path.csc = sc;
     // a picture with its own framing (the next scene's first frame): its scale and middle as that scene has them
     if (churchFrame) { const f = churchFrame(iw, ih); path.csc = f.sc; path.cmid0 = f.my; lensU.cmid.value.set(f.mx, f.my); }

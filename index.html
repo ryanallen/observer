@@ -161,16 +161,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', gap: 'lab', cellar: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b120')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b121')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b120')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b120', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b121')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b121', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b120')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b121')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -540,6 +540,79 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.fillStyle = `rgba(255,240,215,${.7 * al})`; g.beginPath(); g.arc(x - r * .35, y - r * .35, Math.max(.6, r * .28), 0, Math.PI * 2); g.fill(); }
     g.restore();
   };
+  // ---- Ruth's study coming to life (the owner): the laptop on the window bench flickers on with static, shows
+  // Nyarlathotep for a blink and goes dark; the pointer passing over the bookshelf rustles it and a page flies out, up and
+  // off the screen ----
+  let nyarl = null;   // loaded with the lab's first frame of life
+  const staticCv = document.createElement('canvas'); staticCv.width = 64; staticCv.height = 40; const sg = staticCv.getContext('2d'), sImg = sg.createImageData(64, 40);
+  const lapS = { next: 9, t0: -9, dur: 1.5 }, pages = [], shelfWas = { on: false, at: -9 };
+  // a burst of static, crackling as the screen comes on and cuts out, over a low mains hum
+  const staticBuzz = (d = 1.4) => {
+    if (!ac || !soundOn || !bus) return;
+    const sr = ac.sampleRate, n = Math.round(sr * d), b = ac.createBuffer(1, n, sr), x = b.getChannelData(0);
+    for (let i = 0; i < n; i++) { const u = i / n, env = Math.min(1, u * 30) * Math.min(1, (1 - u) * 8) * (Math.random() < .02 ? 2.2 : 1) * (Math.sin(u * 61) > -.3 ? 1 : .15); x[i] = (Math.random() * 2 - 1) * env; }
+    const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), gn = ac.createGain(), hum = ac.createOscillator(), hg = ac.createGain(), t0 = ac.currentTime;
+    hp.type = 'highpass'; hp.frequency.value = 1400; gn.gain.value = .07; src.buffer = b; src.connect(hp).connect(gn).connect(bus.sfx); src.start(t0);
+    hum.type = 'sawtooth'; hum.frequency.value = 60; hg.gain.setValueAtTime(0, t0); hg.gain.linearRampToValueAtTime(.012, t0 + .05); hg.gain.linearRampToValueAtTime(0, t0 + d);
+    hum.connect(hg).connect(bus.sfx); hum.start(t0); hum.stop(t0 + d + .05);
+  };
+  // paper rustling: soft crackles in a breath of noise, as a page is pulled loose
+  const rustle = () => {
+    if (!ac || !soundOn || !bus) return;
+    const sr = ac.sampleRate, d = .9, n = Math.round(sr * d), b = ac.createBuffer(1, n, sr), x = b.getChannelData(0);
+    for (let i = 0; i < n; i++) { const u = i / n, env = Math.sin(Math.PI * Math.min(1, u * 1.3)) * (.35 + .65 * Math.abs(Math.sin(u * 23 + Math.sin(u * 7) * 3))); x[i] = (Math.random() * 2 - 1) * env * (Math.random() < .03 ? 2.5 : 1); }
+    const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), gn = ac.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = .7; gn.gain.value = .22; src.buffer = b; src.connect(bp).connect(gn).connect(bus.sfx); src.start();
+  };
+  const drawLabLife = () => {
+    if (!lab || !(S.lab > 0) || S.dark > 0 || (lab.st.dive || 0) > 0 || !lab.worldScreen) return;
+    if (!nyarl) nyarl = img('models/web/room2/nyarlathotep.webp?v=1');
+    // the laptop's screen, its four corners (the lid leans back 12 degrees on the bench under the windows)
+    const lc = (lx, lz) => lab.worldScreen(-.03 + lx, .918 + .978 * lz, -(2.6 + .2079 * lz));
+    const q = [lc(-.155, .215), lc(.155, .215), lc(.155, .015), lc(-.155, .015)];
+    if (t >= lapS.next) { lapS.t0 = t; lapS.dur = 1.2 + Math.random() * .6; lapS.next = t + lapS.dur + 10 + Math.random() * 9; staticBuzz(lapS.dur); }
+    const a = t - lapS.t0;
+    if (a >= 0 && a < lapS.dur) {
+      const u = a / lapS.dur, flick = Math.random() < .25 ? .25 : 1, on = Math.min(1, a / .06) * Math.min(1, (lapS.dur - a) / .08) * flick;
+      const face = u > .42 && u < .56 && nyarl.complete && nyarl.naturalWidth;   // Nyarlathotep, a blink
+      for (let i = 0; i < sImg.data.length; i += 4) { const v = Math.random() * 255 * (Math.random() < .5 ? .5 : 1); sImg.data[i] = v * .8; sImg.data[i + 1] = v * .85; sImg.data[i + 2] = v; sImg.data[i + 3] = 255; }
+      sg.putImageData(sImg, 0, 0);
+      // an image laid on the screen's plane: an affine map from its top-left, top-right and bottom-left corners
+      const lay = (im, iw, ih) => { g.setTransform((q[1].x - q[0].x) / iw, (q[1].y - q[0].y) / iw, (q[3].x - q[0].x) / ih, (q[3].y - q[0].y) / ih, q[0].x, q[0].y); g.drawImage(im, 0, 0, iw, ih); g.setTransform(1, 0, 0, 1, 0, 0); };
+      g.save(); g.filter = 'blur(.6px)';
+      g.globalAlpha = on * (face ? .3 : .6); g.globalCompositeOperation = 'lighter'; lay(staticCv, 64, 40);
+      if (face) { g.globalAlpha = on; g.globalCompositeOperation = 'source-over'; lay(nyarl, nyarl.naturalWidth, nyarl.naturalHeight); g.globalAlpha = on * .3; g.globalCompositeOperation = 'lighter'; lay(staticCv, 64, 40); }
+      // its glow on the bench and the wall round it
+      const cx = (q[0].x + q[2].x) / 2, cy = (q[0].y + q[2].y) / 2, rr = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y) * 2.2, gl = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      gl.addColorStop(0, `rgba(${face ? '120,40,40' : '110,130,160'},${.22 * on})`); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.filter = 'none'; g.globalAlpha = 1; g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
+      g.restore();
+    }
+    // the bookshelf (the two units on the east wall): passing over it pulls a page loose
+    const sh = [[3.6, .3, 2.55], [3.6, 1.95, 2.55], [3.6, 1.95, .55], [3.6, .3, .55]].map(p => lab.worldScreen(...p));
+    const inQ = (x, y) => { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const A = sh[i], B = sh[j]; if ((A.y > y) !== (B.y > y) && x < (B.x - A.x) * (y - A.y) / (B.y - A.y) + A.x) c = !c; } return c; };
+    const over = mouse.on && inQ(mouse.x, mouse.y);
+    if (over && !shelfWas.on && t - shelfWas.at > 1.2) {
+      shelfWas.at = t; rustle();
+      const k = .2 + Math.random() * .6, j = .25 + Math.random() * .5, top = { x: sh[0].x + (sh[1].x - sh[0].x) * k, y: sh[0].y + (sh[1].y - sh[0].y) * k }, bot = { x: sh[3].x + (sh[2].x - sh[3].x) * k, y: sh[3].y + (sh[2].y - sh[3].y) * k };
+      pages.push({ t0: t, x: top.x + (bot.x - top.x) * j, y: top.y + (bot.y - top.y) * j, vx: -50 - Math.random() * 90, sz: Math.max(10, Math.hypot(sh[1].x - sh[0].x, sh[1].y - sh[0].y) * .12), ph: Math.random() * 6, spin: (Math.random() < .5 ? -1 : 1) * (1.5 + Math.random()) });
+    }
+    shelfWas.on = over;
+    // each page: out of the shelf, then up and away off the top of the screen, fluttering, turning over as it goes
+    for (let i = pages.length - 1; i >= 0; i--) {
+      const pg = pages[i], a2 = t - pg.t0; if (a2 > 6) { pages.splice(i, 1); continue; }
+      const out = Math.min(1, a2 / .35), rise = Math.max(0, a2 - .2);
+      const x = pg.x + pg.vx * a2 + Math.sin(a2 * 3.1 + pg.ph) * 28 * Math.min(1, rise), y = pg.y - 14 * out - rise * rise * 150 - rise * 90;
+      if (y < -pg.sz * 4) { pages.splice(i, 1); continue; }
+      const flip = Math.cos(a2 * pg.spin * 2 + pg.ph), sc = (.6 + .4 * out) * (1 + rise * .25);
+      g.save(); g.translate(x, y); g.rotate(Math.sin(a2 * 1.7 + pg.ph) * .6 + a2 * pg.spin * .3); g.scale(sc, sc * Math.max(.08, Math.abs(flip)));
+      const w = pg.sz, h = pg.sz * 1.3, sh2 = flip > 0 ? 1 : .8, lit = lab.st.open > 0 ? [235, 170, 150] : [196, 190, 176];
+      g.fillStyle = `rgba(${Math.round(lit[0] * sh2)},${Math.round(lit[1] * sh2)},${Math.round(lit[2] * sh2)},.92)`;
+      g.beginPath(); g.moveTo(-w / 2, -h / 2); g.lineTo(w / 2, -h / 2 + Math.sin(a2 * 6) * 2); g.lineTo(w / 2, h / 2); g.lineTo(-w / 2, h / 2 + Math.sin(a2 * 6 + 1) * 2); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(60,50,40,.35)'; g.lineWidth = .6; for (let l = 1; l < 6; l++) { g.beginPath(); g.moveTo(-w * .38, -h / 2 + h * l / 6.5); g.lineTo(w * .38, -h / 2 + h * l / 6.5); g.stroke(); }
+      g.restore();
+    }
+  };
   const drawMachine = () => {
     if (lab && S.lab > 0) castLights();
     if (!lab || (S.bench <= 0 && !(lab.st.lift > 0))) return;
@@ -605,7 +678,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   const img = u => { const i = new Image(); i.decoding = 'async'; i.src = u; return i; };
   // as the lab shows it at rest (lab3d.js churchFrame): covering the screen a little larger than it, held up toward the
   // tower, and shifted by the pointer at most 2% of the screen each way
-  const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = 0;
+  const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = .5;
   let churchImg = null, churchLoad = null;
   // until the painting is in models/web, a stand-in: a steeple, black against a red glow
   const churchStandIn = () => {
@@ -620,10 +693,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   };
   // the church in the stone (where the visions end, and held after) and the church plain (coming through the faces first)
   // a landscape screen takes the wide paintings (the whole church, steeple tip to fence), a portrait one the squares
-  const loadChurch = () => churchLoad || (churchLoad = Promise.all(['church_in_stone', 'church_plain'].map(async n => {
-    const get = async u => { const im = img(u); try { await im.decode(); return im; } catch (e) { return null; } };
-    return (W >= H && await get('models/web/' + n + '_wide.webp?v=1')) || get('models/web/' + n + '.webp?v=2');
-  })).then(([inStone, plain]) => { churchImg = inStone || churchStandIn(); return [churchImg, plain || churchImg]; }));
+  // (the owner: the church view from the end is what should be in the stone too) the church2 diorama's own painting,
+  // the same one the field glasses hold on the way back in
+  const loadChurch = () => churchLoad || (churchLoad = (async () => {
+    const im = img('models/web/church2/wide_paint.webp?v=1'); let ok = null; try { await im.decode(); ok = im; } catch (e) {}
+    churchImg = ok || churchStandIn(); return [churchImg, churchImg];
+  })());
   const holdView = { x: 0, y: 0 };
   const drawChurch = dt => {
     const iw = churchImg.naturalWidth || churchImg.width, ih = churchImg.naturalHeight || churchImg.height;
@@ -851,7 +926,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.lineWidth = 1;
       for (const r of rays) {
         if (S.pull >= 1 && r !== followRay) continue;
-        if (S.sweep > 0 && r !== followRay && swept(r)) continue;   // gathered into the sweeping line
+        if (S.sweep > 0 && r !== followRay && swept(r)) {   // gathered into the sweeping line
+          // (the owner) the lines that play a note when strummed play it as the sweep gathers them up
+          if (r.strum && !r.gathered) { r.gathered = true; strum(r.note, .8, .5); }
+          continue;
+        }
         const p = Math.max(0, Math.min(1, (S.lines - r.delay * .6) / .4)); if (!p) continue;
         const isFollow = r === followRay;
         const reach = isFollow ? R * mix01(r.d, 1.3, S.pull) : R * r.d * (1 - S.pull);
@@ -933,7 +1012,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.strokeStyle = 'rgba(233,228,218,.14)'; g.lineWidth = 1; g.beginPath(); g.arc(rx, ry, rr, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(233,228,218,.9)'; g.lineWidth = 1.6; g.beginPath(); g.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * S.ring); g.stroke();
     }
-    drawMachine(); drawBayHovers();
+    drawMachine(); drawLabLife(); drawBayHovers();
     if (S.dark > 0) drawDark();
     if (washT0 === -1 && bay && S.bay > 0 && bay.camera.position.y < 0) washT0 = t;   // the wash starts on the very frame the view goes under
     if (washT0 >= 0) { const k = (t - washT0) / 1.3; if (k >= 1) washT0 = -2; else drawWash(k); }   // -2: it has played, once
@@ -1083,13 +1162,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       mark('sweep');
       play('follow');
       followVolume(true);
+      // one line swings counter-clockwise round the point, fast and faster, gathering every line into the followed one
+      // (the strung ones sounding as they go); then that one straightens and the view follows it, and only after the
+      // notes have rung is the line said (the owner: a little later than it was)
+      await tween('sweep', 1, 1200, k => k * k);
       const voices = (async () => {
+        await wait(700);
         await say('Follow one line back.', 3400);
         followVolume(false);
       })();
-      // as the line is spoken, one line swings counter-clockwise round the point, fast and faster, gathering every
-      // line into the followed one; then that one straightens and the view follows it
-      await tween('sweep', 1, 1200, k => k * k);
       tween('pull', 1, 400);
       await tween('follow', 1, 8400, k => k * k * (3 - 2 * k));
       S.bay = 1; tween('linesA', 0, 1400);
@@ -1247,7 +1328,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (!(await loadStudy())) return;
     mark('study');
     study.setChurch(churchImg, { x: -holdView.x * CHURCH_SHIFT * W, y: -holdView.y * CHURCH_SHIFT * H });
-    study.render(0); $('study').style.opacity = 1; S.study = 1; S.church = 0;
+    // (the owner) the glass doesn't pop into view: it starts bent out past the screen's edges and, as the zoom out
+    // starts, wobbles in from outside them to its rim, the way the view bends out of it into the church
+    study.st.warp = 1; study.render(0); $('study').style.opacity = 1; S.study = 1; S.church = 0;
+    tweenOn(study.st, 'warp', 0, 2600);
     await tweenOn(study.st, 'out', 1, 11000);
     // the study rests; the pointer is its lens, and its pieces wake under it. Then the field glasses call: they throb
     // with the heartbeat, and observing them (resting on them, or a tap) is the way on
@@ -1284,7 +1368,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b120')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b121')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);

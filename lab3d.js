@@ -18,7 +18,7 @@ import { makeDust } from './dust.js?v=b100';
 let OPEN_ANGLE = .72;
 // the church in the stone, at rest: covering the screen a little larger than it (CHURCH_ZOOM), shifted by the pointer at
 // most CHURCH_SHIFT of the screen each way, as on the moor
-export const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = 0;   // held at the top: the steeple's tip always in frame
+export const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = .5;   // held at the top: the steeple's tip always in frame
 // where the church sits: its scale (screen pixels per image pixel) and the image point at the middle of the screen. On a
 // wide screen the square picture is cropped top and bottom, held up toward the tower (CHURCH_FOCUS of its height) but
 // never past its edge, with room for the shift. index.html draws it the same way
@@ -358,8 +358,16 @@ export function createLab(canvas, opts = {}) {
         // the box opening, frame by frame from its renders (no mask): the same in both slots, so both lay it alike
         if (flipOn > .5 && cr.x >= 0.0 && cr.y >= 0.0 && cr.x <= 1.0 && cr.y <= 1.0) {
           vec3 fc = vec3(0.0);
-          for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); vec2 c2 = cr + px * rr * vec2(cos(a), sin(a)) / (cropRect.zw - cropRect.xy); fc += flipAt(c2); }
-          return vec4(fc / 12.0, ok); }
+          vec3 pc = vec3(0.0), cc = vec3(0.0); vec2 ct = 1.5 / vec2(textureSize(p, 0)) / (cropRect.zw - cropRect.xy);
+          for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); vec2 o = px * rr * vec2(cos(a), sin(a)), c2 = cr + o / (cropRect.zw - cropRect.xy);
+            fc += flipAt(c2); pc += texture2D(p, uv + o).rgb; if (hasC > .5) cc += texture2D(crop, c2 + ct * vec2(cos(a * 3.0), sin(a * 3.0)) * rr).rgb; }
+          fc /= 12.0; pc /= 12.0; cc /= 12.0;
+          // the crop renders differ a little from the room's painting in colour (its grade and grain): the frames carry the
+          // painting's difference from the crop at this spot, so they meet the painting round them with no seam
+          vec3 dlt = hasC > .5 ? clamp(pc - cc, -.12, .12) : vec3(0.0);
+          float edge = min(min(cr.x, 1.0 - cr.x), min(cr.y, 1.0 - cr.y));
+          fc = mix(pc, fc + dlt, smoothstep(0.0, .06, edge));
+          return vec4(fc, ok); }
         for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); vec2 o = px * rr * vec2(cos(a), sin(a));
           col += inCrop ? texture2D(crop, cr + o / (cropRect.zw - cropRect.xy)).rgb : texture2D(p, uv + o).rgb; }
         return vec4(col / 12.0, ok);
@@ -398,7 +406,7 @@ export function createLab(canvas, opts = {}) {
           vec3 bc = ((lbA > 0.0 ? boxPx(pAb, cropA, hasCropA, u.xy) * wA : vec3(0.0)) + (lbB > 0.0 ? boxPx(pBb, cropB, hasCropB, u.zw) * wB : vec3(0.0))) / bw;   // the box always sharp (the owner): from its 4x close render where there is one
           col = mix(col, bc, min(1.0, bw) * bm); }
         // on the move in the box is its own live model where it no longer wears the painting's pixels
-        col = mix(col, base, bm * (1.0 - min(1.0, bw)));
+        col = mix(col, base, bm * (1.0 - min(1.0, bw)) * (1.0 - boxStill));
         // the live stone, hanging over the paintings: the live frame shows through where it is
         col = mix(col, base, lm * liveStone);
         gl_FragColor = vec4(col, 1.0);
@@ -722,6 +730,8 @@ export function createLab(canvas, opts = {}) {
     churchShift.x = -view.x * CHURCH_SHIFT * W; churchShift.y = -view.y * CHURCH_SHIFT * H;
     // the church over all: once it has the screen, the room is no longer drawn
     if (st.trip >= 1 && tripTime > 4 && trip.uniforms.church.value) {
+      // the beat dies away here too (it did only on the room's path, so after the first beat the heart held at full)
+      st.flash *= Math.exp(-dt * 9); st.pulse *= Math.exp(-dt * 2.6);
       tripUniforms(dt); trip.uniforms.tDiffuse.value = black;
       renderer.setRenderTarget(null); trip.fsQuad.render(renderer); return;
     }
@@ -828,16 +838,19 @@ export function createLab(canvas, opts = {}) {
       // edge; only while it moves is it the live box wearing those pixels
       // (the owner: no clipped mask edge, ever) the box is always the render's own pixels: it opens as the shut render
       // gives way to the open one; only on the move in does the live box take over
-      const still = st.dive <= 0 && !opts.forceMask;
-      proj.uniforms.boxStill.value = still ? 1 : 0; proj.uniforms.liveStone.value = still ? 0 : 1;
+      // (the owner, again: the mask is in the wrong spot) with the flipbook the box is never masked, on the move in too:
+      // it stays the render's own pixels all the way; only the live stone shows over the paintings once the move starts
+      const hasFlip = !!(proj.uniforms.flipMoon.value && proj.uniforms.flipRedT.value);
+      const still = !opts.forceMask && (st.dive <= 0 || hasFlip);
+      proj.uniforms.boxStill.value = still ? 1 : 0; proj.uniforms.liveStone.value = st.dive > 0 ? 1 : 0;
       // with the flipbook, the box opens frame by frame as the page opens it, the red coming with the room's
-      { const fl = !!(proj.uniforms.flipMoon.value && proj.uniforms.flipRedT.value) && st.dive <= 0; proj.uniforms.flipOn.value = fl ? 1 : 0;
+      { const fl = hasFlip && !opts.forceMask; proj.uniforms.flipOn.value = fl ? 1 : 0;
         const ou = st.open * st.open * (3 - 2 * st.open); proj.uniforms.flipU.value = Math.min(1, ou * .82 + st.lift * .18); proj.uniforms.flipRed.value = o; }
       if (still) { for (const sl of ['A', 'B']) { const kk = sl === 'A' ? want[0] : want[1]; if (kk && keys[kk[0]].texBox) proj.uniforms['p' + sl].value = keys[kk[0]].texBox; } }
-      proj.uniforms.lbA.value = still ? 0 : la * own; proj.uniforms.lbB.value = still ? 0 : lb * own; proj.uniforms.boxOn.value = !still && (la || lb) ? 1 : 0;
+      proj.uniforms.lbA.value = still ? 0 : la * own; proj.uniforms.lbB.value = still ? 0 : lb * own; proj.uniforms.boxOn.value = (still ? st.dive > 0 : (la || lb)) ? 1 : 0;
       if (la) { proj.uniforms.pAb.value = keys[want[0][0]].texBox; boxUvMat.uniforms.selA.value = SEL[want[0][0]]; }
       if (lb) { proj.uniforms.pBb.value = keys[want[1][0]].texBox; boxUvMat.uniforms.selB.value = SEL[want[1][0]]; }
-      if ((la || lb) && box && !capture.depth) { drawBoxMask(); proj.uniforms.tBox.value = boxRT.texture; proj.uniforms.tBoxUv.value = boxUvRT.texture; }
+      if (proj.uniforms.boxOn.value && box && !capture.depth) { drawBoxMask(); proj.uniforms.tBox.value = boxRT.texture; proj.uniforms.tBoxUv.value = boxUvRT.texture; }
     }
     // for paintings of the room alone: the stone, its halo, the beam and photons left out (they are drawn live over them)
     if (stone) stone.visible = !capture.noStone; halo.visible = !capture.noStone && halo.visible; if (capture.noStone) { beamMat.opacity = 0; photonSprites.forEach(sp => sp.material.opacity = 0); }
@@ -936,6 +949,6 @@ export function createLab(canvas, opts = {}) {
   const cameraJSON = () => ({ position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov, aspect: camera.aspect, near: camera.near, far: camera.far,
     view: camera.view && camera.view.enabled ? { fullWidth: camera.view.fullWidth, fullHeight: camera.view.fullHeight, offsetX: camera.view.offsetX, offsetY: camera.view.offsetY, width: camera.view.width, height: camera.view.height } : null,
     projectionMatrix: camera.projectionMatrix.toArray(), matrixWorld: camera.matrixWorld.toArray(), width: W, height: H });
-  return { proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
+  return { worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
     is3d: true, get box() { return box; }, camera, scene, boxRT, setOpenAngle: a => { OPEN_ANGLE = a; if (Object.values(keys).some(k => k.liveBox)) bakeBoxUv(); } };
 }

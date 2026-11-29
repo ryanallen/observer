@@ -845,10 +845,9 @@ export function createBay(canvas) {
     plate.uniforms.stillMask.value = stillMask;
     plate.uniforms.depthMap.value = depthMap;
     focus.uniforms.photoDepth.value = depthMap;
-    // where the moon is in the photo: the brightest spot in its upper third (uv, y up)
-    try { const img = scenery.image, w = 160, h = Math.round(160 * img.height / img.width), c = document.createElement('canvas'); c.width = w; c.height = h;
-      const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h); const d = x.getImageData(0, 0, w, Math.round(h / 3)).data; let best = -1;
-      for (let i = 0; i < d.length / 4; i++) { const l = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; if (l > best) { best = l; plateMoon.set(((i % w) + .5) / w, 1 - (Math.floor(i / w) + .5) / h); } } } catch (e) {}
+    // where the moon is in the photo (uv, y up): measured once from the file, as reading the photo's pixels back is not
+    // to be trusted (Edge's tracking prevention can hand back altered canvas pixels, and the bats never found the moon)
+    plateMoon.set(.7093, .9171);
     plateReady = true;
   }).catch(e => console.warn('Zoom-out scenery unavailable', e));
   plateLoader.loadAsync('models/web/zoomout_a_shore.png').then(shoreMap => {
