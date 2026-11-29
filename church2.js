@@ -391,7 +391,8 @@ export function createChurch(canvas, { onEvent } = {}) {
     const idleX = Math.sin(time * .17) * .55, idleY = Math.sin(time * .11 + 1.3) * .35, ez = 1 - Math.exp(-dt * 4);
     view.x += ((pointerActive ? look.x : idleX) - view.x) * ez; view.y += ((pointerActive ? look.y : idleY) - view.y) * ez;
     const a = along(st.in, st.enter), pos = a.pos;
-    const n = st.in > .55 ? .02 : Math.max(.05, Math.min(a.d * .3, 200)), f = a.d + 500;
+    // the near plane well in front of anything on the way (a far near plane cut the ground away into a black band)
+    const n = route.direct ? Math.max(.02, Math.min(a.d * .02, 20)) : st.in > .55 ? .02 : Math.max(.05, Math.min(a.d * .3, 200)), f = a.d + 500;
     const P = cams.P.clone(), e = P.elements; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
     camera.matrixWorld.compose(pos, cams.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     // the window slides from the painting's composition to centre on the point looked at as the view moves in
@@ -408,7 +409,10 @@ export function createChurch(canvas, { onEvent } = {}) {
     // never crosses the screen: the gap's from the end of the move in until just past the gap, the cellar's for the last
     // stretch to the window and the way through it
     { const on = THREE.MathUtils.smoothstep(st.in, .3, .4);
-      if (paintU.gapPaint.value) paintU.gapW.value = on; if (paintU.celPaint.value) paintU.celW.value = on; if (paintU.midPaint.value) paintU.midW.value = on; if (paintU.mid2Paint.value) paintU.mid2W.value = on; }
+      // the straight way in passes only the cellar's painting: the gap's and the mid ones' frames (made for the old path)
+      // would cut hard edges across the view, so they stay off
+      if (route.direct) { paintU.gapW.value = 0; paintU.midW.value = 0; paintU.mid2W.value = 0; if (paintU.celPaint.value) paintU.celW.value = THREE.MathUtils.smoothstep(st.in, .8, .93); }   // only once its frame covers the screen
+      else { if (paintU.gapPaint.value) paintU.gapW.value = on; if (paintU.celPaint.value) paintU.celW.value = on; if (paintU.midPaint.value) paintU.midW.value = on; if (paintU.mid2Paint.value) paintU.mid2W.value = on; } }
     animate(dt); spotsPlay(dt, pr);
     // the focus: where the pointer rests at the diorama (or the painting's subject); on the way in, the point looked at
     const tgt = toScreen(a.aim), atRest = 1 - ease(st.in / .08);

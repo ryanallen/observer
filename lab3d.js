@@ -318,13 +318,13 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
-      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill; uniform vec4 cropRect;
+      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone; uniform vec4 cropRect;
       // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
       vec3 boxPx(sampler2D full, sampler2D crop, float has, vec2 uv) {
         vec2 c = (uv - cropRect.xy) / (cropRect.zw - cropRect.xy);
@@ -390,7 +390,7 @@ export function createLab(canvas, opts = {}) {
         // on the move in the box is its own live model where it no longer wears the painting's pixels
         col = mix(col, base, bm * (1.0 - min(1.0, bw)));
         // the live stone, hanging over the paintings: the live frame shows through where it is
-        col = mix(col, base, lm);
+        col = mix(col, base, lm * liveStone);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -812,8 +812,10 @@ export function createLab(canvas, opts = {}) {
       const own = 1 - THREE.MathUtils.smoothstep(st.dive, .3, .5);
       // while the box stands still (shut, or open with the stone risen) it is simply the render's own, at 4x: no mask, no
       // edge; only while it moves is it the live box wearing those pixels
-      const still = st.dive <= 0 && (st.open <= 0 || (st.open >= 1 && st.lift >= 1));
-      proj.uniforms.boxStill.value = still ? 1 : 0;
+      // (the owner: no clipped mask edge, ever) the box is always the render's own pixels: it opens as the shut render
+      // gives way to the open one; only on the move in does the live box take over
+      const still = st.dive <= 0;
+      proj.uniforms.boxStill.value = still ? 1 : 0; proj.uniforms.liveStone.value = still ? 0 : 1;
       if (still) { for (const sl of ['A', 'B']) { const kk = sl === 'A' ? want[0] : want[1]; if (kk && keys[kk[0]].texBox) proj.uniforms['p' + sl].value = keys[kk[0]].texBox; } }
       proj.uniforms.lbA.value = still ? 0 : la * own; proj.uniforms.lbB.value = still ? 0 : lb * own; proj.uniforms.boxOn.value = !still && (la || lb) ? 1 : 0;
       if (la) { proj.uniforms.pAb.value = keys[want[0][0]].texBox; boxUvMat.uniforms.selA.value = SEL[want[0][0]]; }
