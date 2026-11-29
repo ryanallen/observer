@@ -587,6 +587,8 @@ export function createBay(canvas) {
   let floorLoad = null;
   const loadFloor = () => floorLoad || (floorLoad = Promise.allSettled([
     loadSilt(),
+    // the anglerfish loads with the floor, so the floor's warm-up readies its skinned shaders and textures long before it swims
+    loadAngler(),
     // the box, closed, tilted and half sunk in the silt, with the stone still inside it
     Promise.all([loader.loadAsync('models/web/box_cd.glb'), loader.loadAsync('models/web/stone.glb')]).then(([gb, gs]) => {
       const b = gb.scene; dress(b);
@@ -616,8 +618,20 @@ export function createBay(canvas) {
         if (o.name === 'lobster_pot') { o.rotation.set(0, Math.PI / 2 + .25, .12); o.position.y -= .05; }
       }
     }),
+    // one of the vault's seven black statues (the owner: mostly buried under the water where the stone is found, only the
+    // shoulders and above showing, at an angle in the sand, the box on its left): 2.45 m tall, its feet at its origin
+    loader.loadAsync('models/web/statue.glb').then(gl => {
+      const s = gl.scene; dress(s); s.traverse(o => { if (o.isMesh) o.castShadow = false; });
+      s.scale.setScalar(STATUE_S);
+      s.position.set(STATUE_AT.x, floorY(STATUE_AT.x, STATUE_AT.z) - STATUE_SINK * STATUE_S, STATUE_AT.z);   // props sit at SEABED
+      s.rotation.set(.12, STATUE_YAW, -.32, 'YXZ');
+      props.add(s); statue = s;
+    }),
   ]));
+  const STATUE_S = 1.6, STATUE_SINK = 1.75, STATUE_AT = new THREE.Vector3(-.15, 0, -.85), STATUE_YAW = 1.69 + .5;
+  let statue = null;
   let buoy = null, box = null, gemMat = null, gemLight = null, buoyRock = 0, buoyRockT = 0;
+  const _bf = new THREE.Vector3(), _br = new THREE.Vector3(), _bv = new THREE.Vector3(), _bd = new THREE.Vector3();
   // a stage that is over gives its memory back: geometry, materials and their textures
   const disposeTree = root => root.traverse(o => {
     if (o.geometry) o.geometry.dispose();
@@ -773,7 +787,9 @@ export function createBay(canvas) {
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(live, 1.0); return; }
         float layer = texture2D(depthMap, uv).r;
         uv -= sceneCam * (.12 + .75 * layer);
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(live, 1.0); return; }
+        // the shift can carry the photo's edge in from the screen's edge: hold its last pixels out to the edge, so the near
+        // rocks never come away from it
+        uv = clamp(uv, vec2(.0005), vec2(.9995));
         float y = 1.0 - uv.y;
         float still = texture2D(stillMask, uv).r;
         float fade = 1.0 - smoothstep(.50, .94, zoom);
@@ -981,6 +997,15 @@ export function createBay(canvas) {
     snowMat.uniforms.lampPos.value.copy(lampPos); snowMat.uniforms.time.value = time;
     wu.lampPos.value.copy(lampPos); wu.lampPow.value = 1 - deep; wu.time.value = time; wu.moonDive.value = d > 0 ? .75 + .25 * smooth(0, .045, d) : 0;
     if (buoy) {
+      // it rides with the rock it sits by: zoomed out the photo there and the 3D world slide alike (measured), but as the view
+      // zooms in the photo's slide grows with the zoom and the 3D world's does not, so the buoy is carried the difference
+      const pz = plate.uniforms.zoom.value, sc = mix(1, 3.1, smooth(0, 1, pz)), k = .5 * sc - .5, on = 1 - smooth(.5, .94, pz);
+      const ex = viewShift.x * .022 * k * on, ey = viewShift.y * .014 * k * on;
+      camera.getWorldDirection(_bf); const sinP = Math.max(.15, -_bf.y); _bf.y = 0; _bf.normalize(); _br.set(-_bf.z, 0, _bf.x);
+      const depth = _bv.set(-34, 0, 22).sub(camera.position).dot(camera.getWorldDirection(_bd));
+      const fh = 2 * Math.max(1, depth) * Math.tan(camera.fov * Math.PI / 360), fw = fh * camera.aspect;
+      buoy.position.set(-34, 0, 22).addScaledVector(_br, ex * fw).addScaledVector(_bf, -ey * fh / sinP);
+      buoyLight.position.x = buoy.position.x; buoyLight.position.z = buoy.position.z;
       const x = buoy.position.x, z = buoy.position.z;
       buoy.position.y = waveHeight(x, z, time);
       buoy.rotation.order = 'YXZ';
@@ -1152,13 +1177,15 @@ export function createBay(canvas) {
   // ---- the anglerfish (the owner: modelled, textured and rigged, swimming right to left across the screen as the lamp goes
   // down; console 11's models/web/anglerfish.glb, 0.42 m, facing -X, its lure a node 'lure'): it crosses once, between the
   // camera and the lamp, lit only by its own lure and the lamp, swimming and slowly working its jaw ----
-  const angler = { root: null, mixer: null, light: null, t: -1, loading: null };
+  // its lure's light is in the scene from the start, dark until it swims: a light added later changes the light count and
+  // every material on the page recompiles at once (the second-long freeze as it came in)
+  const angler = { root: null, mixer: null, lure: null, light: new THREE.PointLight(0x4dffd1, 0, 4.5, 1.4), t: -1, loading: null };
+  scene.add(angler.light);
   const ANGLER_S = 6.5, ANGLER_DUR = 11;
   const loadAngler = () => angler.loading || (angler.loading = loader.loadAsync('models/web/anglerfish.glb').then(gl => {
     const r = gl.scene; r.scale.setScalar(ANGLER_S); r.visible = false;
     r.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material && o.material.name === 'esca') o.material.fog = false; } });
-    const lure = r.getObjectByName('lure');
-    angler.light = new THREE.PointLight(0x4dffd1, 14, 4.5, 1.4); (lure || r).add(angler.light);
+    angler.lure = r.getObjectByName('lure') || r;
     angler.mixer = new THREE.AnimationMixer(r); for (const c of gl.animations) angler.mixer.clipAction(c).play();
     scene.add(r); angler.root = r;
   }).catch(e => console.warn('anglerfish', e)));
@@ -1166,8 +1193,9 @@ export function createBay(canvas) {
   const drawAngler = (dt, lampY, camUnder, fl) => {
     if (!angler.root) return;
     // once, while the lamp goes down through the dark (well under, and before the floor)
-    if (angler.t < 0 && camUnder && camera.position.y < -2 && lampY < -8 && fl < .05) angler.t = 0;
-    if (angler.t < 0 || angler.t > ANGLER_DUR) { angler.root.visible = false; return; }
+    // and only once the floor's warm-up has readied its shaders (it loads with the floor), so its first frame never stalls
+    if (angler.t < 0 && floorReady && camUnder && camera.position.y < -2 && lampY < -8 && fl < .05) angler.t = 0;
+    if (angler.t < 0 || angler.t > ANGLER_DUR) { angler.root.visible = false; angler.light.intensity = 0; return; }
     angler.t += dt; const k = angler.t / ANGLER_DUR;
     angler.mixer.update(dt);
     // in the camera's own space: 9 m in front, from past the right edge to past the left, a little below the lamp, drifting
@@ -1177,6 +1205,7 @@ export function createBay(canvas) {
     // facing the way it swims (its -X along the screen's left), turned a few degrees toward the camera, nosing a little
     angler.root.quaternion.copy(camera.quaternion).multiply(_aq.setFromEuler(new THREE.Euler(.06 * Math.sin(angler.t * .5), -.35, .05 * Math.sin(angler.t * .9))));
     angler.root.visible = true;
+    angler.root.updateMatrixWorld(true); angler.lure.getWorldPosition(angler.light.position); angler.light.intensity = 14;
   };
   // the floor is ready once its models are loaded and every one of them is on the graphics card; until then the dive
   // holds back from the bottom (the page reads floorReady)
