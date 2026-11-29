@@ -1088,7 +1088,9 @@ export function createBay(canvas) {
     buoy: buoy && camera.position.y > 0 ? toPx(buoy.position.clone().add(new THREE.Vector3(0, 1.6, 0))) : null,
     // the moon as the photo shows it, where the photo is on screen (scaled by the zoom, slid by the pointer's shift)
     moon: plate.enabled && plateMoon.x >= 0 ? (() => { const sc = mix(1, 3.1, smooth(0, 1, plate.uniforms.zoom.value)), cam = plate.uniforms.sceneCam.value;
-      const u = (plateMoon.x + cam.x * .12 - .5) * sc + .5, v = (plateMoon.y + cam.y * .12 - .5) * sc + .5;
+      // a screen narrower than the photo shows its sky cropped toward the moon (the plate's skyUv): undo that for x
+      const crop = Math.min(1, (W / H) / 1.777), mxS = .5 + (plateMoon.x - mix(.70, .50, crop)) / crop;
+      const u = (mxS + cam.x * .12 - .5) * sc + .5, v = (plateMoon.y + cam.y * .12 - .5) * sc + .5;
       return u < 0 || u > 1 || v < 0 || v > 1 ? null : { x: u * W, y: (1 - v) * H }; })() : null,
     box: box && camera.position.y < 0 ? toPx(box.getWorldPosition(new THREE.Vector3())) : null,
     scale: H / (2 * Math.tan(camera.fov * Math.PI / 360)) });

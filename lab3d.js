@@ -318,13 +318,13 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
-      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB; uniform vec4 cropRect;
+      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill; uniform vec4 cropRect;
       // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
       vec3 boxPx(sampler2D full, sampler2D crop, float has, vec2 uv) {
         vec2 c = (uv - cropRect.xy) / (cropRect.zw - cropRect.xy);
@@ -334,7 +334,7 @@ export function createLab(canvas, opts = {}) {
       float farAway;   // 1 where the live view sees nothing of the room
       float blurAt;   // the miniature's softness here, in pixels on screen, used when sampling the painting
       // how much of a painting lands here: inside its frame, and the surface is the one its camera saw
-      vec4 lay(vec3 w, sampler2D p, sampler2D d, mat4 vp, mat4 v, vec2 r) {
+      vec4 lay(vec3 w, sampler2D p, sampler2D d, mat4 vp, mat4 v, vec2 r, sampler2D crop, float hasC) {
         vec4 c = vp * vec4(w, 1.0); if (c.w <= 0.0) return vec4(0.0);
         vec2 uv = c.xy / c.w * .5 + .5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
         // the nearest of what its camera saw here and a texel round it, so the room's edges (where the screen and the
@@ -348,7 +348,10 @@ export function createLab(canvas, opts = {}) {
         vec2 e = min(uv, 1.0 - uv); ok *= smoothstep(0.0, .004, min(e.x, e.y));   // the framing keeps the view clear of this
         // the painting softened like the rest of the frame: sharp where the pointer rests, soft away from it
         vec2 px = vec2(1.0) / resolution * blurAt; vec3 col = vec3(0.0);
-        for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); col += texture2D(p, uv + px * rr * vec2(cos(a), sin(a))).rgb; }
+        vec2 cr = (uv - cropRect.xy) / (cropRect.zw - cropRect.xy);
+        bool inCrop = hasC > .5 && boxStill > .5 && cr.x >= 0.0 && cr.y >= 0.0 && cr.x <= 1.0 && cr.y <= 1.0;
+        for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); vec2 o = px * rr * vec2(cos(a), sin(a));
+          col += inCrop ? texture2D(crop, cr + o / (cropRect.zw - cropRect.xy)).rgb : texture2D(p, uv + o).rgb; }
         return vec4(col / 12.0, ok);
       }
       // a painting at a given place in it, softened as the frame is
@@ -365,7 +368,7 @@ export function createLab(canvas, opts = {}) {
         float fd = useT > .5 ? texture2D(fzTex, vec2(.5)).x : lensFocusAt(tDepth, focusUv);
         blurAt = lensCoc(lensDepth(tDepth, vUv), fd, dof) * amount * 6.0 * min(1.0, min(resolution.x, resolution.y) / 800.0);   // gentler than the room's own: the painting is already soft where it should be
         vec4 vpos = invProj * vec4(vUv * 2.0 - 1.0, dz * 2.0 - 1.0, 1.0); vpos /= vpos.w; vec3 w = (camWorld * vpos).xyz;
-        vec4 a = wA > 0.0 ? lay(w, pA, dA, vpA, vA, rA) : vec4(0.0), b = wB > 0.0 ? lay(w, pB, dB, vpB, vB, rB) : vec4(0.0);
+        vec4 a = wA > 0.0 ? lay(w, pA, dA, vpA, vA, rA, cropA, hasCropA) : vec4(0.0), b = wB > 0.0 ? lay(w, pB, dB, vpB, vB, rB, cropB, hasCropB) : vec4(0.0);
         // the live box, where a plate has none: the painting gives way to it (its mask softened by a pixel, as the frame is)
         // its edge softened over a pixel round, as the live frame's is, each edge pixel taking the place in the paintings
         // of the box pixels beside it
@@ -577,9 +580,9 @@ export function createLab(canvas, opts = {}) {
   // the finished picture, so its colours are the screen's own (the church shows exactly as painted)
   const trip = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, church: { value: null }, plain: { value: null }, time: { value: 0 }, amt: { value: 0 }, churchMix: { value: 0 }, under: { value: 1 },
-      pulse: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, csize: { value: new THREE.Vector2(1, 1) }, cmid: { value: new THREE.Vector2(.5, .5) }, shiftPx: { value: new THREE.Vector2() }, sc: { value: 1 } },
+      pulse: { value: 0 }, spin: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, csize: { value: new THREE.Vector2(1, 1) }, cmid: { value: new THREE.Vector2(.5, .5) }, shiftPx: { value: new THREE.Vector2() }, sc: { value: 1 } },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform sampler2D tDiffuse, church, plain; uniform float time, amt, churchMix, under, pulse, sc; uniform vec2 res, csize, cmid, shiftPx; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse, church, plain; uniform float time, amt, churchMix, under, pulse, sc, spin; uniform vec2 res, csize, cmid, shiftPx; varying vec2 vUv;
       mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -600,7 +603,7 @@ export function createLab(canvas, opts = {}) {
       // faces keep their shape), the angle folded into mirrored wedges, all falling slowly inward. Returns the frame's
       // colour; n is the face's tilt, for what it bends behind it
       vec3 well(vec2 p, float t, float beat, float wedges, float M, out vec2 n, out float vein) {
-        float r = max(length(p), 1e-4), a = atan(p.y, p.x) + t * .02, seg = 6.2831853 / wedges;
+        float r = max(length(p), 1e-4), a = atan(p.y, p.x) + spin * (wedges > 8.0 ? -.7 : 1.0), seg = 6.2831853 / wedges;
         a = abs(mod(a, seg) - seg * .5);                          // mirrored wedges
         vec2 lp = vec2(log(r), a) * (M / 6.2831853);
         lp.x -= t * .16;                                          // falling in
@@ -648,6 +651,11 @@ export function createLab(canvas, opts = {}) {
         // and along the faces' edges, a slow rainbow fringe where the light splits in the glass
         col += hue(dot(n, vec2(1.7, 2.3)) + t * .03) * pow(vein, 3.0) * .25 * (.5 + .5 * sin(t * .21 + p0.x * 3.0));
         col *= 1.0 - .55 * smoothstep(.45, 1.05, length(p));                                // darker to the rim, as deep glass is
+        // the heart beating (the owner: the centre pulsing with the thump): on each beat the centre flares and swells, and a
+        // ring of light runs out through the faces from it
+        { float r0 = length(p0), pb = pulse * pulse, ringR = (1.0 - pulse) * .95;
+          col += vec3(1.0, .42, .14) * pb * exp(-r0 * r0 / (.006 + .03 * pb)) * 2.2;
+          col += vec3(1.0, .3, .1) * pulse * exp(-abs(r0 - ringR) * 38.0) * .9 * (1.0 - smoothstep(.6, .95, ringR)); }
         // the stone close (the frame under it), seen through its own faces as the visions come up
         col = mix(col, col * .6 + texture2D(tDiffuse, vUv + n * .03).rgb, under * .6);
         // the church, coming through the faces: each face shows it from its own angle, the angles closing to nothing,
@@ -660,7 +668,7 @@ export function createLab(canvas, opts = {}) {
       }`,
   });
   trip.enabled = false; composer.addPass(trip);
-  let tripTime = 0;
+  let tripTime = 0, spinVel = .06, spinAng = 0, spinLast = null;
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   // the church: two images or canvases, shown at their own colours: the church in the stone, where the visions end, and
   // the church plain, which comes through the faces before it
@@ -802,7 +810,12 @@ export function createLab(canvas, opts = {}) {
       const la = want[0] && keys[want[0][0]].liveBox ? 1 : 0, lb = want[1] && keys[want[1][0]].liveBox ? 1 : 0;
       // close in, the box is its own model, not the painting's pixels stretched over it
       const own = 1 - THREE.MathUtils.smoothstep(st.dive, .3, .5);
-      proj.uniforms.lbA.value = la * own; proj.uniforms.lbB.value = lb * own; proj.uniforms.boxOn.value = la || lb ? 1 : 0;
+      // while the box stands still (shut, or open with the stone risen) it is simply the render's own, at 4x: no mask, no
+      // edge; only while it moves is it the live box wearing those pixels
+      const still = st.dive <= 0 && (st.open <= 0 || (st.open >= 1 && st.lift >= 1));
+      proj.uniforms.boxStill.value = still ? 1 : 0;
+      if (still) { for (const sl of ['A', 'B']) { const kk = sl === 'A' ? want[0] : want[1]; if (kk && keys[kk[0]].texBox) proj.uniforms['p' + sl].value = keys[kk[0]].texBox; } }
+      proj.uniforms.lbA.value = still ? 0 : la * own; proj.uniforms.lbB.value = still ? 0 : lb * own; proj.uniforms.boxOn.value = !still && (la || lb) ? 1 : 0;
       if (la) { proj.uniforms.pAb.value = keys[want[0][0]].texBox; boxUvMat.uniforms.selA.value = SEL[want[0][0]]; }
       if (lb) { proj.uniforms.pBb.value = keys[want[1][0]].texBox; boxUvMat.uniforms.selB.value = SEL[want[1][0]]; }
       if ((la || lb) && box && !capture.depth) { drawBoxMask(); proj.uniforms.tBox.value = boxRT.texture; proj.uniforms.tBoxUv.value = boxUvRT.texture; }
@@ -842,6 +855,14 @@ export function createLab(canvas, opts = {}) {
     if (st.trip > 0) tripTime += dt;
     const u = trip.uniforms, pr = renderer.getPixelRatio();
     u.time.value = tripTime; u.amt.value = st.trip; u.churchMix.value = st.church; u.pulse.value = st.pulse;
+    // the spin follows the pointer (the owner): circling the centre one way turns the crystal that way, faster the faster
+    // it circles; left alone it keeps turning slowly the way it was last sent
+    { const a = Math.atan2(look.y, look.x * (W / H)), r = Math.hypot(look.x, look.y);
+      let da = spinLast == null ? 0 : a - spinLast; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; spinLast = a;
+      if (r > .05) spinVel += -da * Math.min(1, r * 2) * 2.4;
+      spinVel = Math.max(-3, Math.min(3, spinVel));
+      const rest = (spinVel >= 0 ? 1 : -1) * .06; spinVel += (rest - spinVel) * (1 - Math.exp(-dt * .8)); spinAng += spinVel * dt;
+      u.spin.value = spinAng; }
     // the room under the visions fades over their first seconds; after that it is no longer drawn
     u.under.value = Math.max(0, 1 - tripTime / 4);
     // in the frame's own pixels (the composer's targets are at the device's pixel ratio)
