@@ -231,13 +231,16 @@ export function createStudy(canvas, { onEvent } = {}) {
   // the frame: the room drawn with its depth, then the lens (the focus and the miniature's band) and the glass, in one pass
   const rt = new THREE.WebGLRenderTarget(1, 1); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
   const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, church: { value: null }, res: { value: new THREE.Vector2(1, 1) },
-    near: { value: .01 }, far: { value: 60 }, focusZ: { value: 1 }, atRoom: { value: 0 }, macro: { value: 0 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 0 }, blurPx: { value: 10 }, fzTex: { value: null }, dof: { value: .45 }, ...lensUniforms(),
+    near: { value: .01 }, far: { value: 60 }, focusZ: { value: 1 }, atRoom: { value: 0 }, macro: { value: 0 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 0 }, blurPx: { value: 10 }, fzTex: { value: null }, dof: { value: .45 }, time: { value: 0 }, fireOn: { value: 0 }, fireZ: { value: 1 }, firePx: { value: new THREE.Vector3() }, ...lensUniforms(),
     eyePx: { value: new THREE.Vector3(0, 0, 1) }, csize: { value: new THREE.Vector2(1, 1) }, csc: { value: 1 }, cmid: { value: new THREE.Vector2() }, cshift: { value: new THREE.Vector2() }, churchA: { value: 1 }, throb: { value: 0 }, warp: { value: 0 } };
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tColor, tDepth, church, fzTex; uniform float dof; uniform vec2 res, focusUv, csize, cmid, cshift; uniform vec3 eyePx; uniform float throb, warp, near, far, focusZ, atRoom, macro, band, blurPx, csc, churchA; varying vec2 vUv;
+      uniform sampler2D tColor, tDepth, church, fzTex; uniform float dof, time, fireOn, fireZ; uniform vec3 firePx; uniform vec2 res, focusUv, csize, cmid, cshift; uniform vec3 eyePx; uniform float throb, warp, near, far, focusZ, atRoom, macro, band, blurPx, csc, churchA; varying vec2 vUv;
       float viewZ(vec2 p) { return -perspectiveDepthToViewZ(texture2D(tDepth, p).x, near, far); }
+      float hF(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float nF(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hF(i), hF(i + vec2(1, 0)), f.x), mix(hF(i + vec2(0, 1)), hF(i + vec2(1, 1)), f.x), f.y); }
+      float fbmF(vec2 p) { float a = .5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * nF(p); p = p * 2.03 + 1.7; a *= .5; } return s; }
       ${LENS_GLSL}
       void main() {
         float z = viewZ(vUv), fz = mix(focusZ, viewZ(focusUv), atRoom);
@@ -276,6 +279,25 @@ export function createStudy(canvas, { onEvent } = {}) {
         }
         // the field glasses calling: a warm throb of light round them on each heartbeat
         if (throb > 0.0) { float gr = min(max(eyePx.z * 6.0, 34.0), 160.0) * (1.0 + .25 * throb); col += vec3(1.0, .62, .32) * throb * .9 * exp(-d * d / (gr * gr)); }
+        // the fire in the grate, always burning (the owner): flames licking up off the logs, flickering, and their light
+        // breathing on the hearth round them; hidden by anything standing in front of the firebox
+        if (fireOn > 0.0 && firePx.z > 2.0) {
+          vec2 q = (p - firePx.xy) / firePx.z;              // in metres at the fire, y down
+          float front = fireZ - viewZ(vUv);
+          float vis = smoothstep(-.25, -.05, -front) * fireOn;
+          if (vis > 0.0 && abs(q.x) < .45 && q.y < .12 && q.y > -.55) {
+            vec2 fq = vec2(q.x * 7.0, -q.y * 5.0);
+            float rise = time * 1.7, n = fbmF(vec2(fq.x, fq.y - rise)) * .7 + fbmF(vec2(fq.x * 2.1 + 3.0, fq.y * 1.7 - rise * 1.6)) * .35;
+            float shape = (1.0 - smoothstep(.12, .4, abs(q.x) + (-q.y) * .35)) * smoothstep(.12, .02, q.y);
+            float h = clamp((-q.y) / (.42 * (.75 + .5 * n)), 0.0, 1.0);
+            float flame = smoothstep(.35, .75, n * shape * (1.15 - h));
+            vec3 fc = mix(vec3(1.0, .85, .45), vec3(.95, .3, .05), h) * (1.2 - .4 * h);
+            col = mix(col, max(col, fc), flame * vis);
+            col += vec3(1.0, .55, .22) * flame * .25 * vis;
+          }
+          float flick = .75 + .25 * sin(time * 9.1) * sin(time * 5.3 + 1.0) + .1 * sin(time * 17.0);
+          col += vec3(1.0, .5, .2) * .12 * flick * fireOn * exp(-dot(q * vec2(1.0, 1.6), q * vec2(1.0, 1.6)) / .5) * smoothstep(-.4, .0, -front + .3);
+        }
         gl_FragColor = vec4(col, 1.0);
       }` }));
   const focusT = makeFocus(renderer);
@@ -389,6 +411,11 @@ export function createStudy(canvas, { onEvent } = {}) {
     lensU.band.value = atRoom; lensU.near.value = n; lensU.far.value = f;
     st.pulse *= Math.exp(-dt * 2.2); lensU.throb.value = st.cue * st.pulse;
     eyeAt.x = ex; eyeAt.y = ey;
+    // the fire's place on screen (the logs in the grate, three.js: x .85, y .33, z 1.98) and its size: pixels per metre there
+    { const fp = new THREE.Vector3(.85, .3, 1.99), vz = fp.clone().applyMatrix4(camera.matrixWorldInverse), c = fp.clone().project(camera);
+      const pr2 = renderer.getPixelRatio(), ppm = Math.abs(camera.projectionMatrix.elements[5]) * H * pr2 / 2 / Math.max(.05, -vz.z);
+      lensU.firePx.value.set((c.x * .5 + .5) * W * pr2, (1 - (c.y * .5 + .5)) * H * pr2, c.z < 1 && -vz.z > 0 ? ppm : 0); lensU.fireZ.value = -vz.z;
+      lensU.time.value = time; lensU.fireOn.value = THREE.MathUtils.smoothstep(st.out, .25, .5); }
     if (cams.far) { const dw = cams.wide.pos.distanceTo(eye); paintU.farK.value = THREE.MathUtils.smoothstep(d, dw * 1.02, dw * 1.4); }
     paintU.magK.value = (H * pr / (paintU.paint.value.image.height || 2880)) / win.hy;
     animate(dt);

@@ -318,14 +318,19 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
-      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone; uniform vec4 cropRect;
+      uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone, flipOn, flipU, flipRed; uniform sampler2D flipMoon, flipRedT; uniform vec4 cropRect;
       // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
+      // one frame of the flipbook (frame f of 12 in a 4x3 atlas; y up in the crop), crossfading to the next, moon-lit to red-lit
+      vec3 flipFrame(sampler2D at, float f, vec2 c) { c = clamp(c, .002, .998); vec2 cell = vec2(mod(f, 6.0), 3.0 - floor(f / 6.0)); return texture2D(at, (cell + c) / vec2(6.0, 4.0)).rgb; }
+      vec3 flipAt(vec2 c) { float x = flipU * 23.0, f0 = floor(x), k = x - f0, f1 = min(23.0, f0 + 1.0);
+        vec3 m = mix(flipFrame(flipMoon, f0, c), flipFrame(flipMoon, f1, c), k), r = mix(flipFrame(flipRedT, f0, c), flipFrame(flipRedT, f1, c), k);
+        return mix(m, r, flipRed); }
       vec3 boxPx(sampler2D full, sampler2D crop, float has, vec2 uv) {
         vec2 c = (uv - cropRect.xy) / (cropRect.zw - cropRect.xy);
         if (has > .5 && c.x >= 0.0 && c.y >= 0.0 && c.x <= 1.0 && c.y <= 1.0) return texture2D(crop, c).rgb;
@@ -350,6 +355,11 @@ export function createLab(canvas, opts = {}) {
         vec2 px = vec2(1.0) / resolution * blurAt; vec3 col = vec3(0.0);
         vec2 cr = (uv - cropRect.xy) / (cropRect.zw - cropRect.xy);
         bool inCrop = hasC > .5 && boxStill > .5 && cr.x >= 0.0 && cr.y >= 0.0 && cr.x <= 1.0 && cr.y <= 1.0;
+        // the box opening, frame by frame from its renders (no mask): the same in both slots, so both lay it alike
+        if (flipOn > .5 && cr.x >= 0.0 && cr.y >= 0.0 && cr.x <= 1.0 && cr.y <= 1.0) {
+          vec3 fc = vec3(0.0);
+          for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); vec2 c2 = cr + px * rr * vec2(cos(a), sin(a)) / (cropRect.zw - cropRect.xy); fc += flipAt(c2); }
+          return vec4(fc / 12.0, ok); }
         for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996323, rr = sqrt((float(i) + .5) / 12.0); vec2 o = px * rr * vec2(cos(a), sin(a));
           col += inCrop ? texture2D(crop, cr + o / (cropRect.zw - cropRect.xy)).rgb : texture2D(p, uv + o).rgb; }
         return vec4(col / 12.0, ok);
@@ -459,6 +469,10 @@ export function createLab(canvas, opts = {}) {
       const painted = await tl.loadAsync(base + k + '_paint.webp' + AV).catch(() => null);
       // the box's region rendered at 4x, for the box's own pixels (the owner: the box clear and sharp)
       const cropJ = await get(base + 'boxcrop.json' + AV);
+      if (cropJ && k === 'a' && !proj.uniforms.flipMoon.value) {
+        const lt = n => tl.loadAsync(base + n + AV).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; }).catch(() => null);
+        const [fm, fr] = await Promise.all([lt('boxflip_moon.webp'), lt('boxflip_red.webp')]);
+        if (fm && fr) { proj.uniforms.flipMoon.value = fm; proj.uniforms.flipRedT.value = fr; } }
       if (cropJ && (k === 'a' || k === 'open')) { key.crop = await tl.loadAsync(base + k + '_boxcrop.webp' + AV).catch(() => null);
         if (key.crop) { key.crop.minFilter = THREE.LinearFilter; key.crop.generateMipmaps = false;
           const [x0, y0, x1, y1] = cropJ.rect; proj.uniforms.cropRect.value.set(x0 / cropJ.W, 1 - y1 / cropJ.H, x1 / cropJ.W, 1 - y0 / cropJ.H); } }
@@ -814,8 +828,11 @@ export function createLab(canvas, opts = {}) {
       // edge; only while it moves is it the live box wearing those pixels
       // (the owner: no clipped mask edge, ever) the box is always the render's own pixels: it opens as the shut render
       // gives way to the open one; only on the move in does the live box take over
-      const still = st.dive <= 0;
+      const still = st.dive <= 0 && !opts.forceMask;
       proj.uniforms.boxStill.value = still ? 1 : 0; proj.uniforms.liveStone.value = still ? 0 : 1;
+      // with the flipbook, the box opens frame by frame as the page opens it, the red coming with the room's
+      { const fl = !!(proj.uniforms.flipMoon.value && proj.uniforms.flipRedT.value) && st.dive <= 0; proj.uniforms.flipOn.value = fl ? 1 : 0;
+        const ou = st.open * st.open * (3 - 2 * st.open); proj.uniforms.flipU.value = Math.min(1, ou * .82 + st.lift * .18); proj.uniforms.flipRed.value = o; }
       if (still) { for (const sl of ['A', 'B']) { const kk = sl === 'A' ? want[0] : want[1]; if (kk && keys[kk[0]].texBox) proj.uniforms['p' + sl].value = keys[kk[0]].texBox; } }
       proj.uniforms.lbA.value = still ? 0 : la * own; proj.uniforms.lbB.value = still ? 0 : lb * own; proj.uniforms.boxOn.value = !still && (la || lb) ? 1 : 0;
       if (la) { proj.uniforms.pAb.value = keys[want[0][0]].texBox; boxUvMat.uniforms.selA.value = SEL[want[0][0]]; }
