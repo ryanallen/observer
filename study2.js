@@ -342,8 +342,12 @@ export function createStudy(canvas, { onEvent } = {}) {
     // the lens: the painting's own, its near and far set for where the camera is; the window slides from the eyepiece
     // (mid-screen at the start) to the painting's composition, with the pointer's shift inside it
     const d = pos.distanceTo(eye), n = Math.max(.004, d * .3), f = d + 40;
-    const P = cams.close.P.clone(), e = P.elements; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
-    camera.matrixWorld.compose(pos, cams.close.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    // the glasses look out of the west window (close camera's turn); coming out, the view turns to the room's (the wide's),
+    // eased so it settles before the room is seen whole
+    const tw = THREE.MathUtils.smoothstep(st.out, .04, .55), qNow = cams.close.q.clone().slerp(cams.wide.q, tw);
+    const P = cams.close.P.clone(), e = P.elements, ew = cams.wide.P.elements; for (const i of [0, 5, 8, 9]) e[i] += (ew[i] - e[i]) * tw;
+    e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
+    camera.matrixWorld.compose(pos, qNow, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     const eyeN = eye.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(P);
     const win = windowFor(), wj = cams.end.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
