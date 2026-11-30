@@ -319,13 +319,25 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, planeK: { value: 0 }, zP: { value: new THREE.Vector3() }, zN: { value: new THREE.Vector3(0, 0, -1) }, sharpAt: { value: new THREE.Vector3() }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, endGlow: { value: null }, endK: { value: 0 }, endVP: { value: new THREE.Matrix4() }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, planeK: { value: 0 }, zP: { value: new THREE.Vector3() }, zN: { value: new THREE.Vector3(0, 0, -1) }, sharpAt: { value: new THREE.Vector3() }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, endGlow: { value: null }, endK: { value: 0 }, endVP: { value: new THREE.Matrix4() }, lapOn: { value: 0 }, lapFace: { value: 0 }, lapSeed: { value: 0 }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
       uniform sampler2D endGlow; uniform float endK; uniform mat4 endVP;
+      uniform float lapOn, lapFace, lapSeed;   // the face is read from endGlow's slot (a shader may hold only 16 textures; the end comes long after)
+      // a point's place inside a four-cornered shape (a top-left, b top-right, c bottom-right, d bottom-left): u across, v down
+      float cr2(vec2 p, vec2 q) { return p.x * q.y - p.y * q.x; }
+      vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d) {
+        vec2 e = b - a, f = d - a, g = a - b + c - d, h = p - a;
+        float k2 = cr2(g, f), k1 = cr2(e, f) + cr2(h, g), k0 = cr2(h, e);
+        if (abs(k2) < 1e-4) { float v = -k0 / k1; return vec2((h.x - f.x * v) / (e.x + g.x * v), v); }
+        float q = k1 * k1 - 4.0 * k0 * k2; if (q < 0.0) return vec2(-9.0); q = sqrt(q);
+        float ik = .5 / k2, v = (-k1 - q) * ik, u = (h.x - f.x * v) / (e.x + g.x * v);
+        if (u < -.5 || u > 1.5 || v < -.5 || v > 1.5) { v = (-k1 + q) * ik; u = (h.x - f.x * v) / (e.x + g.x * v); }
+        return vec2(u, v); }
+      float lapHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + lapSeed) * 43758.5453); }
       uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone, planeK, flipOn, flipU, flipRed; uniform sampler2D flipMoon, flipRedT; uniform vec4 cropRect; uniform vec3 zP, zN, sharpAt;
       // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
       // one frame of the flipbook (frame f of 12 in a 4x3 atlas; y up in the crop), crossfading to the next, moon-lit to red-lit
@@ -419,6 +431,20 @@ export function createLab(canvas, opts = {}) {
         col = mix(col, base, lm * liveStone);
         // the end (the owner: "symbols and writing ... scratched across all the surfaces of the room and they pulse red glow with
         // the pulsing beat"): the scratches' insides, from the end render's mask, glowing red with the stone's heartbeat
+        // (the owner: "the shape of the static animation doesnt quite match the screen its on") the laptop's static and
+        // the face in it, laid on the painting's own glass: its four corners measured in a_paint's pixels (the dark glass
+        // inside the bezel), so wherever the painting puts that glass, from any view, softened as the painting is there
+        if (lapOn > 0.0) { vec4 cl = vpA * vec4(w, 1.0);
+          if (cl.w > 0.0) { vec2 pu = (cl.xy / cl.w * .5 + .5) * vec2(2560.0, 1440.0); pu.y = 1440.0 - pu.y;
+            if (pu.x > 860.0 && pu.x < 940.0 && pu.y > 336.0 && pu.y < 416.0) {
+              vec2 L = invBilinear(pu, vec2(870.0, 368.0), vec2(920.0, 346.0), vec2(929.0, 385.0), vec2(871.0, 406.0));
+              vec2 fw = fwidth(L); float s = max(max(fw.x, fw.y) * (1.0 + blurAt * .8), 1e-3);
+              float edge = min(min(L.x, 1.0 - L.x), min(L.y, 1.0 - L.y)), inside = smoothstep(-s, s, edge);
+              float n = lapHash(floor(L * vec2(64.0, 40.0))); n *= lapHash(floor(L * vec2(64.0, 40.0)) + 3.7) < .5 ? .5 : 1.0;
+              vec3 stat = vec3(.8, .85, 1.0) * n;
+              if (lapFace > 0.0) { vec3 fc = texture2D(endGlow, vec2(clamp(L.x, 0.0, 1.0), 1.0 - clamp(L.y, 0.0, 1.0))).rgb;
+                col = mix(col, min(vec3(1.0), (fc - .5) * 1.4 + .5) * 2.4 * fc, inside * lapOn * lapFace); stat *= .5; }
+              col += stat * inside * lapOn * .6; } } }
         if (endK > 0.0) { vec4 ce = endVP * vec4(w, 1.0); vec2 ue = ce.xy / ce.w * .5 + .5;
           if (ce.w > 0.0 && ue.x > 0.0 && ue.x < 1.0 && ue.y > 0.0 && ue.y < 1.0) { float g = texture2D(endGlow, ue).r;
             col += vec3(1.0, .12, .04) * g * endK * k + vec3(.5, .05, .02) * g * g * endK * endK * k; } }
@@ -478,6 +504,12 @@ export function createLab(canvas, opts = {}) {
     if (cj.projectionMatrix) c.projectionMatrix.fromArray(cj.projectionMatrix); else { c.updateProjectionMatrix(); cj.projectionMatrix = c.projectionMatrix.toArray(); }
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); return c; };
   // the end: the room as it is left (Ruth dead, the scratches), laid in place of both paintings, and the scratches' mask
+  // the laptop on the bench: on (0..1, static), face (0..1, the image in it), img the face's picture
+  let lapImg = null, lapTex = null;
+  const setLaptop = (on, face = 0, img = null) => { const u = proj.uniforms; u.lapOn.value = on; u.lapFace.value = face; u.lapSeed.value = Math.random() * 97;
+    if (img && img !== lapImg && img.complete && img.naturalWidth) { lapImg = img; const t = new THREE.Texture(img); t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = true; t.needsUpdate = true; lapTex = t; }
+    if (face > 0 && lapTex && !st.end) u.endGlow.value = lapTex;
+    if (!lapTex) u.lapFace.value = 0; };
   const setEnd = async (paintUrl, glowUrl) => {
     if (projP) await projP.catch(() => null);
     const tl = new THREE.TextureLoader(), ld = u => tl.loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; renderer.initTexture(t); return t; }).catch(() => null);
@@ -988,6 +1020,6 @@ export function createLab(canvas, opts = {}) {
   const cameraJSON = () => ({ position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov, aspect: camera.aspect, near: camera.near, far: camera.far,
     view: camera.view && camera.view.enabled ? { fullWidth: camera.view.fullWidth, fullHeight: camera.view.fullHeight, offsetX: camera.view.offsetX, offsetY: camera.view.offsetY, width: camera.view.width, height: camera.view.height } : null,
     projectionMatrix: camera.projectionMatrix.toArray(), matrixWorld: camera.matrixWorld.toArray(), width: W, height: H });
-  return { setEnd, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
+  return { setEnd, setLaptop, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
     is3d: true, get box() { return box; }, camera, scene, boxRT, setOpenAngle: a => { OPEN_ANGLE = a; if (Object.values(keys).some(k => k.liveBox)) bakeBoxUv(); } };
 }

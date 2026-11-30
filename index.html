@@ -168,16 +168,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', study2: 'lab', diary: 'lab', glasses2: 'lab', lab2: 'lab', end: 'lab', home: 'lab', unravel: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b153')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b154')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b153')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b153', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b154')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b154', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b153')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b154')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -253,7 +253,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     pull: [`audio/pull-${/^[ab]$/.test(qs.get('pull')) ? qs.get('pull') : 'a'}.mp3`, 'sfx', .8],
     follow: ['audio/line-follow.mp3?v=1', 'bed', .4], tremble: ['audio/tremble.mp3?v=1', 'sfx', .6],
     splash: ['audio/splash.mp3?v=1', 'sfx', .7], splash2: ['audio/splash.mp3?v=1', 'sfx', .45],
-    bubbles: ['audio/bubbles-loop.mp3?v=1', 'bed', .35, true], deep: ['audio/deep-loop.mp3?v=1', 'bed', .55, true],
+    bubbles: ['audio/bubbles-loop.mp3?v=1', 'bed', .35, true],
+    waves: ['audio/waves-loop.mp3?v=1', 'bed', .5, true],   // (the owner) soft waves breaking, on the boat screen; Luftrum, Wikimedia Commons, CC BY 3.0 deep: ['audio/deep-loop.mp3?v=1', 'bed', .55, true],
     swell: ['audio/iris-rise.mp3?v=1', 'sfx', .8],
     // the books (console 13), and the vault through the shelf (console 14)
     click: ['audio/church-click.mp3?v=1', 'sfx', .8], grind: ['audio/church-grind.mp3?v=1', 'sfx', .85],
@@ -447,6 +448,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (!soundOn) return;
     while (bay.lampY > 0) await wait(30);
     play('splash'); setTimeout(() => release('splash'), 5600);
+    fade('waves', 0, 1500); setTimeout(() => release('waves'), 1700);   // under the water, the waves gone
     await wait(4300);
     play('bubbles', { gain: 0 }); fade('bubbles', .35, 900);
     await wait(4000);
@@ -620,10 +622,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // a_paint at 2560 wide: 869,368 920,347 930,384 871,402) cast from the plate's camera onto the room's model, so the static
   // lands where the painted screen lands from any view (the painting's lid falls on the bench and the wall behind it, not on the
   // model's lid; the owner: "the shape of the static animation doesnt quite match the screen its on")
-  const GLASS = [[-.0443, .8900, -3.0], [.2732, .9046, -2.9805], [.0884, .9526, -2.6024], [-.2204, .9004, -2.7148]];
+  const GLASS = [[-.0443, .8900, -3.0], [.2732, .9046, -2.9805], [.0884, .9526, -2.6024], [-.2204, .9004, -2.7148]];   // only for where the pointer wakes it and its glow; the static itself is laid in the shader
   window.observerLabLife = () => lab && lab.worldScreen ? GLASS.map(p => lab.worldScreen(...p)) : null;
   const drawLabLife = () => {
-    if (!lab || !(S.lab > 0) || S.dark > 0 || (lab.st.dive || 0) > 0 || !lab.worldScreen) return;
+    if (!lab || !(S.lab > 0) || S.dark > 0 || (lab.st.dive || 0) > 0 || !lab.worldScreen) { if (lab && lab.setLaptop) lab.setLaptop(0); return; }
     if (!nyarl) nyarl = img('models/web/room2/nyarlathotep.webp?v=1');
     const q = GLASS.map(p => lab.worldScreen(...p));
     // (the owner) it wakes when the pointer passes over it, not by itself
@@ -632,6 +634,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       if (overL && !lapS.was && t >= lapS.next) { lapS.t0 = t; lapS.dur = 1.2 + Math.random() * .6; lapS.next = t + lapS.dur + 1.5; staticBuzz(lapS.dur); }
       lapS.was = overL; }
     const a = t - lapS.t0;
+    if (!(a >= 0 && a < lapS.dur) && lab.setLaptop) lab.setLaptop(0);
     if (a >= 0 && a < lapS.dur) {
       const u = a / lapS.dur, flick = Math.random() < .25 ? .25 : 1, on = Math.min(1, a / .06) * Math.min(1, (lapS.dur - a) / .08) * flick;
       const face = u > .42 && u < .56 && nyarl.complete && nyarl.naturalWidth;   // Nyarlathotep, a blink
@@ -643,9 +646,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
         g.save(); g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.lineTo(C.x, C.y); g.closePath(); g.clip();
         g.transform((B.x - A.x) / iw * sx, (B.y - A.y) / iw * sx, (C.x - A.x) / ih * sy, (C.y - A.y) / ih * sy, A.x, A.y);
         g.drawImage(im, sx > 0 ? 0 : -iw, sy > 0 ? 0 : -ih, iw, ih); g.restore(); } };   // on top of the canvas's own scale (a screen at 1.5x put it up and left of the laptop)
-      g.save(); g.filter = 'blur(.6px)';
-      g.globalAlpha = on * (face ? .3 : .6); g.globalCompositeOperation = 'lighter'; lay(staticCv, 64, 40);
-      if (face) { g.globalAlpha = on; g.globalCompositeOperation = 'source-over'; g.filter = 'blur(.4px) brightness(2.4) contrast(1.4)'; lay(nyarl, nyarl.naturalWidth, nyarl.naturalHeight); g.globalAlpha = on * .3; g.globalCompositeOperation = 'lighter'; lay(staticCv, 64, 40); }
+      // the static and the face are laid by the room's own shader on the painting's glass (lab3d.js setLaptop)
+      if (lab.setLaptop) lab.setLaptop(on, face ? 1 : 0, nyarl);
+      g.save();
       // its glow on the bench and the wall round it
       const cx = (q[0].x + q[2].x) / 2, cy = (q[0].y + q[2].y) / 2, rr = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y) * 2.2, gl = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
       gl.addColorStop(0, `rgba(${face ? '120,40,40' : '110,130,160'},${.22 * on})`); gl.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1397,6 +1400,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     await loadBay(); await Promise.race([bay.ready, wait(8000)]);
     $('skip').style.display = 'none';
     $('place').textContent = 'Narragansett Bay · the deepest channel · now'; $('place').classList.add('on');
+    // (the owner: 'should probalby have soft sound of waves crashing loop on the boat screen')
+    if (play('waves', { gain: 0 })) fade('waves', .5, 3500);
     await tween('bay', 1, 4200);
     const howTo = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'rest the cursor on the point' : 'tap the point';
     let observed = false;
@@ -1453,7 +1458,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     fade('deep', 0, 1600);
     await tween('dark', 1, 650, k => 1 - Math.pow(1 - k, 2));
     // all black: the bay is let go, every model, texture and sound of it
-    release('deep'); release('bubbles');
+    release('deep'); release('bubbles'); release('waves');
     bay.dispose(); $('bay').remove(); bay = null; window.observerBay = null;
     if (!(await labReady)) return;
     return labScene();
@@ -1582,7 +1587,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b153')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b154')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1607,7 +1612,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b153';
+  const KEY = () => q0.get('v') || 'b154';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
