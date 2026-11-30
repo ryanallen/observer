@@ -458,12 +458,14 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
   const eyeAt = { x: 0, y: 0 };
   // the diary: a ray from the far camera (or the wide) through its pixel onto the room, once, then on the screen each time
   let deadInfo = null, diary = null;
-  const diaryScreen = () => {
-    if (!diary && deadInfo && deadInfo.dj && cams) { const d = deadInfo.dj.diary || {}, f = d.far && cams.far ? ['far', d.far] : d.wide ? ['wide', d.wide] : null;
+  const spotAt = {};
+  const diaryScreen = (key = 'diary') => {
+    let diary = spotAt[key];
+    if (!diary && deadInfo && deadInfo.dj && cams) { const d = deadInfo.dj[key] || {}, f = d.far && cams.far ? ['far', d.far] : d.wide ? ['wide', d.wide] : null;
       if (f) { const c = cams[f[0]], pc = new THREE.PerspectiveCamera(); pc.matrixAutoUpdate = false; pc.matrixWorld.compose(c.pos, c.q, new THREE.Vector3(1, 1, 1));
         pc.matrixWorldInverse.copy(pc.matrixWorld).invert(); pc.projectionMatrix.copy(c.P); pc.projectionMatrixInverse.copy(c.P).invert();
         const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(f[1][0] * 2 - 1, 1 - f[1][1] * 2), pc);
-        const hit = ray.intersectObject(deadInfo.roomMesh, false)[0]; diary = hit ? hit.point : null; } }
+        const hit = ray.intersectObject(deadInfo.roomMesh, false)[0]; diary = spotAt[key] = hit ? hit.point : null; } }
     if (!diary) return null; const q = diary.clone().project(camera); return { x: (q.x * .5 + .5) * W, y: (-q.y * .5 + .5) * H };
   };
   // the cat in fur: 17's model of the same cat (its meshes match the clay's, node for node), black fur lit by the room;
@@ -603,5 +605,5 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
     for (const t of new Set([...spare, paintU.paint.value, paintU.farPaint.value])) if (t) t.dispose(); if (church) church.dispose();
     wideDepthRT.dispose(); farDepthRT.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), diaryScreen, get eye() { return eye; } };
+  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), diaryScreen, mouthScreen: () => diaryScreen('mouth'), get eye() { return eye; } };
 }
