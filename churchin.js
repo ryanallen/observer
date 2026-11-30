@@ -39,7 +39,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
   let W = 1, H = 1;
   const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 1);
   const camera = new THREE.PerspectiveCamera(21.2, 16 / 9, .05, 200); camera.matrixAutoUpdate = false;
-  const st = { approach: 0, reveal: 0, move: 0, cue: 0, pulse: 0, take: 0, read: 0, door: 0, descend: 0 };
+  const st = { rise: 0, approach: 0, reveal: 0, move: 0, cue: 0, pulse: 0, take: 0, read: 0, door: 0, descend: 0 };
   const emit = (e, a) => { if (onEvent) onEvent(e, a); };
 
   // the renders, each laid on the room from its own camera; where a camera did not see a surface, the other's
@@ -379,7 +379,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       const t = ss(st.take, 0, 1), toEye = pos.clone().sub(cipherRest).multiplyScalar(.55 * t);
       cipher.o.position.copy(cipherRest).add(new THREE.Vector3(.18 * ss(st.take, 0, .3), .05 * t, 0)).add(toEye);
       cipher.o.quaternion.copy(cipher.q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -1.35 * ss(st.take, .1, .7)));
-      cipher.o.visible = st.read < .05 && st.take < .98;
+      cipher.o.visible = st.read < .05 && st.take < .98 && st.rise < .05;
       if (held) { held.visible = cipher.o.visible && st.take > .03; held.position.copy(cipher.o.position); held.quaternion.copy(cipher.o.quaternion); if (held.visible) cipher.o.visible = false; }
       const c = scr(cipher.o.position.clone().add(new THREE.Vector3(0, .2, 0)));
       const on = st.cue === 1 ? 1 : 0;
@@ -411,10 +411,19 @@ export function createChurchIn(canvas, { onEvent } = {}) {
   };
 
   // a forbidden tome under the pointer, or the cipher book being read: the spread up big on screen
+  const CIPHER_H = .8;   // the open cipher's height on screen, as cipher.js lays its magic
   const tomeStep = (dt, pr) => {
     const px = (look.x + 1) * .5 * W, py = (1 - (look.y + 1) * .5) * H;
     let k = 0, open = 0, trip = 0, which = 0, rect = null;
-    if (st.read > 0) {
+    if (st.rise > 0) {
+      // (the owner: "dont let the book dissapear. dont fill the entrie fucking screen do the same thing the other books do")
+      // the cipher book comes up off its shelf open, as the tomes do, to most of the screen with the room dim round it, and
+      // goes back to its place after
+      const c = scr(cipherRest), up = st.rise; k = up; open = ss(up, .35, 1); which = 2;
+      const asp = W / H, h = CIPHER_H * up + .02, w = Math.min(.95, h * 1.6 / asp), cxN = c.x / W, cyN = 1 - c.y / H;
+      rect = [cxN + (.5 - cxN) * up, cyN + (.5 - cyN) * up, w, h];
+    }
+    else if (st.read > 0) {
       // the cipher: opens over the first fifth, alive in the middle, shuts and fades over the last fifth
       const a = st.read; k = ss(a, 0, .08) * (1 - ss(a, .92, 1)); open = ss(a, .02, .2) * (1 - ss(a, .8, .95)); trip = ss(a, .15, .35) * (1 - ss(a, .75, .9)); which = 2;
       const asp = W / H, h = .92, w = Math.min(.96, h * 1.6 / asp);

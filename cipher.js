@@ -20,7 +20,7 @@
 //   pages    optional [[TL, TR, BR, BL] left, [..] right] in the image's pixels; measured from the picture if null
 export function createCipher(canvas, opts = {}) {
   const {
-    bookImg = 'models/web/churchin/cipher_spread.webp', pages = null, onEvent = () => {},
+    bookImg = 'models/web/churchin/cipher_spread.webp', pages = null, onEvent = () => {}, spreadH = .92,
     glyphsImg = 'models/web/churchin/cipher_glyphs.webp', maskImg = 'models/web/church2/haunter_mask_0.webp',
     maskEye = [1269, 529],               // the three-lobed eye in that mask's frame (2560 x 1440; build_haunter.py pose 0)
     fontUrl = 'fonts/cormorant-italic-400.woff2',
@@ -244,7 +244,7 @@ export function createCipher(canvas, opts = {}) {
     if (w !== W || h !== H || canvas.width !== Math.round(w * dpr)) { W = w; H = h; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   };
   // churchin's read view: the spread 92% of the height, 1.6 wide (to 96% of the width), centred, the picture stretched to it
-  const rect = () => { const asp = W / H, h = .92, w = Math.min(.96, h * 1.6 / asp); const rw = w * W, rh = h * H; return { x0: (W - rw) / 2, y0: (H - rh) / 2, sx: rw / IW, sy: rh / IH, rw, rh }; };
+  const rect = () => { const asp = W / H, h = spreadH, w = Math.min(.96, h * 1.6 / asp); const rw = w * W, rh = h * H; return { x0: (W - rw) / 2, y0: (H - rh) / 2, sx: rw / IW, sy: rh / IH, rw, rh }; };
   const toPage = R => ctx.setTransform(dpr * R.sx, 0, 0, dpr * R.sy, dpr * R.x0, dpr * R.y0);
   const strokePart = (segs, len, p, wdt, col) => {
     let want = len * p;
@@ -406,7 +406,7 @@ export function createCipher(canvas, opts = {}) {
     }
     // and at the end all of it dark
     const all = ss(t, .92, 1);
-    if (all > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = all; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    if (all > 0) { const R = rect(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = all; ctx.fillStyle = '#000'; ctx.fillRect(R.x0, R.y0, R.rw, R.rh); }   // the pages only: the room stays round them
     ctx.globalAlpha = 1;
   };
 
