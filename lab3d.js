@@ -702,7 +702,8 @@ export function createLab(canvas, opts = {}) {
   // the church: two images or canvases, shown at their own colours: the church in the stone, where the visions end, and
   // the church plain, which comes through the faces before it
   const asTex = el => { const t = new THREE.Texture(el); t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; renderer.initTexture(t); return t; };
-  const setChurch = (el, plainEl) => {
+  let churchLive = false;   // a canvas drawn every frame (the Haunter in the stone, index.html): sent again each frame
+  const setChurch = (el, plainEl, live) => { churchLive = !!live;
     const u = trip.uniforms; for (const k of ['church', 'plain']) if (u[k].value) u[k].value.dispose();
     u.church.value = asTex(el); u.plain.value = plainEl ? asTex(plainEl) : u.church.value;
     u.csize.value.set(el.naturalWidth || el.width, el.naturalHeight || el.height);
@@ -902,6 +903,7 @@ export function createLab(canvas, opts = {}) {
   };
   let tripWarm = false, trackN = 0, glowNow = 0, redK = 0;
   const tripUniforms = dt => {
+    if (churchLive) { const u = trip.uniforms; if (u.church.value) u.church.value.needsUpdate = true; if (u.plain.value && u.plain.value !== u.church.value) u.plain.value.needsUpdate = true; }
     if (st.trip > 0) tripTime += dt;
     const u = trip.uniforms, pr = renderer.getPixelRatio();
     u.time.value = tripTime; u.amt.value = st.trip; u.churchMix.value = st.church; u.pulse.value = st.pulse;

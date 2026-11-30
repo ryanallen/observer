@@ -160,22 +160,22 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     ['lab', 'the lab'], ['open', 'the box opens'], ['machine', 'the machine fires'], ['dive', 'into the stone'],
     ['church', 'the church in the stone'], ['study', 'out to the study'],
     ['glasses', 'the field glasses calling'],
-    ['churchrest', 'the church on the hill'], ['cellar', 'the cellar window'], ['nave', 'the nave'], ['vestry', 'the vestry'], ['vault', 'the vault']];
+    ['churchrest', 'the church on the hill'], ['cellar', 'the cellar window'], ['vestry', 'the bookshelf'], ['cipher', 'the cipher'], ['vault', 'the vault'], ['haunter', 'the Haunter in the lightning'], ['stone', 'out through the stone'], ['lab2', 'back in the lab']];
   const AT = q0.get('at');
   const SCENE_OF = { point: 'opening', lines: 'opening', sweep: 'opening', bay: 'bay', drop: 'bay', underwater: 'bay', floor: 'bay', dark: 'bay',
-    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', nave: 'lab', vestry: 'lab', vault: 'lab' };
+    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', lab2: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b142')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b143')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b142')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b142', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b143')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b143', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b142')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b143')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -253,10 +253,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     splash: ['audio/splash.mp3?v=1', 'sfx', .7], splash2: ['audio/splash.mp3?v=1', 'sfx', .45],
     bubbles: ['audio/bubbles-loop.mp3?v=1', 'bed', .35, true], deep: ['audio/deep-loop.mp3?v=1', 'bed', .55, true],
     swell: ['audio/iris-rise.mp3?v=1', 'sfx', .8],
-    // inside the church: the vestry (console 13) and the vault (console 14)
+    // the books (console 13), and the vault through the shelf (console 14)
     click: ['audio/church-click.mp3?v=1', 'sfx', .8], grind: ['audio/church-grind.mp3?v=1', 'sfx', .85],
+    snap: ['audio/vault-snap.mp3?v=1', 'sfx', 1], drone: ['audio/vault-drone.mp3?v=1', 'bed', .5, true],
     bookOpen: ['audio/book-open.mp3?v=1', 'sfx', .7], bookShut: ['audio/book-shut.mp3?v=1', 'sfx', .8],
-    snap: ['audio/vault-snap.mp3?v=1', 'sfx', 1], drone: ['audio/vault-drone.mp3?v=1', 'bed', .5, true],   // the hurdy-gurdy and waterphone swelling into echoes (5.7 s, its peak at 4.2 s), under the move into the stone
   };
   for (const [line, u] of Object.entries(VOICE)) SOUNDS[line] = [u, 'voice', 1];
   const buf = {}, live = {}, byUrl = {}, failed = {}, elems = {};
@@ -339,6 +339,27 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     const src = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain();
     f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2; gn.gain.value = .5; src.buffer = b;
     src.connect(f).connect(gn).connect(bus.sfx); src.start();
+  };
+  // thunder: the crack of the strike close by (bright noise, falling fast), then the long rumble rolling off (brown noise
+  // low-passed, its loudness swelling and sagging in uneven rolls over several seconds); near: 0 far .. 1 overhead
+  const thunder = (near = 1) => {
+    if (!ac || !soundOn || !bus) return;
+    const sr = ac.sampleRate, t0 = ac.currentTime + .01, len = 7 + 2 * near, n = Math.round(sr * len);
+    const b = ac.createBuffer(2, n, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch); let br = 0, env = 0, roll = 0, rollT = 0;
+      for (let i = 0; i < n; i++) {
+        const s = i / sr, w = Math.random() * 2 - 1; br = (br + .02 * w) / 1.02;
+        if (s > rollT) { roll = .35 + .65 * Math.random(); rollT = s + .15 + Math.random() * .6; }
+        env += (roll - env) * .0004;
+        const crack = s < .5 ? w * Math.exp(-s * (9 - 4 * near)) * near * 1.1 : 0;
+        const rumble = br * 6 * env * Math.min(1, s / .12) * Math.exp(-s / (2.2 + near));
+        d[i] = crack + rumble;
+      }
+    }
+    const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), gn = ac.createGain();
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(5200 * near + 600, t0); lp.frequency.exponentialRampToValueAtTime(260, t0 + 1.4);
+    gn.gain.value = .9; src.buffer = b; src.connect(lp).connect(gn).connect(bus.sfx); src.start(t0);
   };
   // the snap of the way in into the point: a small, clear ting, a struck bell's few partials ringing off
   const ting = () => {
@@ -788,42 +809,17 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       const p = vault.st.cue === 2 ? vault.stone() : vault.notes(); cx = p.x; cy = p.y;
       cueOn = vault.st.cue ? (vault.st.cue === 2 ? 2 : 1) : 0;
       g.clearRect(0, 0, W, H);
+      if (S.haunt > 0) { drawHaunt(t, dt); g.globalAlpha = Math.min(1, S.haunt); g.drawImage(cel.hc, 0, 0, W, H); g.globalAlpha = 1; }
     } else if (churchin && S.churchin > 0) {
       churchin.render(dt);
       const pt = churchin.points(), p = pt.cue || pt.cipher || { x: W / 2, y: H / 2 }; cx = p.x; cy = p.y;
       cueOn = churchin.st.cue ? 1 : 0;
       g.clearRect(0, 0, W, H);
-    } else if (cellar.img && S.cellar > 0) {
-      // (the owner: "did you make a new fucking room for the cellar instead of putting me in the fucking ceiling") the
-      // cellar, landed in through the window: its render filling the screen, shifted a little by the pointer as on the
-      // moor (about 2%), the old stair at the far end calling; going up it is one move in toward the stair into the dark
-      const im = cellar.img, k = Math.max(W / im.width, H / im.height) * 1.05 * (1 + 1.6 * S.cellarUp * S.cellarUp);
-      const sx = cellar.stair[0] * im.width, sy = cellar.stair[1] * im.height;
-      // the move up centres on the stair as it goes; at rest the picture's middle sits mid-screen
-      const ox = W / 2 - openingCam.x * W * .02, oy = H / 2 - openingCam.y * H * .02;
-      const ax = im.width / 2 + (sx - im.width / 2) * S.cellarUp, ay = im.height / 2 + (sy - im.height / 2) * S.cellarUp;
-      g.clearRect(0, 0, W, H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-      g.globalAlpha = Math.min(1, S.cellar) * (1 - S.cellarUp);
-      g.drawImage(im, ox - ax * k, oy - ay * k, im.width * k, im.height * k);
-      // (the owner: "instead of a green thing here pinging, make the light coming from up the stairs beat pulse") what
-      // calls is the church's light down the stairwell: on each heartbeat the lit stair and wall under it swell brighter
-      // and ease back (the picture's own light, added again through a soft mask round the stairwell), no ping
-      if (!cellar.glow) {
-        const c = document.createElement('canvas'); c.width = im.width / 2; c.height = im.height / 2; const x = c.getContext('2d');
-        x.drawImage(im, 0, 0, c.width, c.height); x.globalCompositeOperation = 'destination-in';
-        const gr = x.createRadialGradient(c.width * .72, c.height * .16, 0, c.width * .72, c.height * .16, c.width * .34);
-        gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.55, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        x.fillStyle = gr; x.fillRect(0, 0, c.width, c.height); cellar.glow = c;
+      // the cipher's pages, the magic on them (cipher.js), over the ledger as it is read
+      if (cel.cipher && S.celRead > 0) {
+        cel.cipher.setPointer(openingCam.x, openingCam.y); cel.cipher.render(dt);
+        g.globalAlpha = Math.min(1, S.celRead); g.drawImage(cel.cv, 0, 0, W, H); g.globalAlpha = 1;
       }
-      if (S.cellarCue) {
-        const ph = (beatT % 3.33) / 3.33, swell = Math.exp(-ph * 4.5) * (1 - Math.exp(-ph * 40));
-        g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(1, S.cellarCue) * swell * .9 * (1 - S.cellarUp);
-        g.drawImage(cellar.glow, ox - ax * k, oy - ay * k, im.width * k, im.height * k);
-        g.globalCompositeOperation = 'source-over';
-      }
-      g.globalAlpha = 1;
-      cx = ox + (sx - ax) * k; cy = oy + (sy - ay) * k;
-      cueOn = 0;
     } else if (church2 && S.church2 > 0) {
       church2.render(dt);
       const p = church2.cueScreen(); cx = p.x; cy = p.y;   // what is observed there: what calls
@@ -835,6 +831,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     } else if (lab && S.lab > 0) {
       lab.render(dt);
       const p = inStone ? { x: W / 2, y: H / 2 } : lab.st.lift > 0 ? lab.stoneScreen() : lab.screen(); cx = p.x; cy = p.y;   // the ping rides with the stone as it lifts; inside it, its heart at the centre
+      if (S.stoneCue) cueOn = 2;   // the stone red and pinging, the Haunter in it (stoneOutScene)
+      if (cel.moving) drawHaunt(t, dt);   // the Haunter's picture in the stone, the wings moving and the lightning in it
       g.clearRect(0, 0, W, H);
     } else if (bay && S.follow > 0) {
       bay.st.fade = 1; bay.render(dt);
@@ -1132,9 +1130,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; }
     // the pointer racks the bay's focus
     if (bay) { bay.look.x = Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)); bay.look.y = Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)); }
+    if (church2) church2.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
     if (churchin) churchin.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
     if (vault) vault.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
-    if (church2) church2.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
     if (study) study.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
     if (lab) lab.setPointer(Math.max(-1, Math.min(1, e.clientX / W * 2 - 1)), Math.max(-1, Math.min(1, e.clientY / H * 2 - 1)));
   });
@@ -1478,7 +1476,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b142')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b143')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1489,123 +1487,199 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     // (the owner: "there is a gap in the fence scedne still i think delete that"; "just make it one fast zoom that fades to
     // black") no gap: one fast zoom, never stopping, in through the window as the dark comes up
     church2.st.cue = 2; S.nearR = Math.max(24, Math.min(W, H) * .03);
-    loadChurchIn(); loadCellar();   // the cellar and inside are ready by the time the dark is
+    loadChurchIn();   // the books' room is ready by the time the dark is
     await observe();
     church2.st.cue = 0;
     // (the owner: "that window zoom still takes too fucking long"; "make it one fucking montion not zoom stop zoom stop") 1.8 s
     // at one even rate: the distance shrinks by the same share every frame, start to black, no easing in or out
     await tweenOn(church2.st, 'zoom', 1, 1800, k => k);
     // through the window: the cellar, then up its stair into the church
-    await cellarScene();
-    return churchInScene();
+    return cellarScene();
   }
-  // ---- the cellar (a render of build_church_cellar.py's cellar, models/web/church2/cellarroom_*): landed in through
-  // the window, the dark melts off on the beat; the old stair up at the far end pulses and waits; resting on it goes up
-  // it, one move into the dark, and the nave comes up ----
-  const cellar = { img: null, stair: [.58, .33], load: null };
-  const loadCellar = () => cellar.load || (cellar.load = Promise.all([
-    fetch('models/web/church2/cellarroom_camera.json?v=' + KEY()).then(r => r.json()).catch(() => null),
-    new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'models/web/church2/cellarroom_render.webp?v=' + KEY(); })
-  ]).then(([j, im]) => { if (j && j.stair) cellar.stair = j.stair; return im; }));
-  async function cellarScene() {
-    const im = await loadCellar(); if (!im) return;
-    cellar.img = im; S.cellar = 0; S.cellarUp = 0; S.cellarCue = 0; window.__cellarCue = () => S.cellarCue ? { x: P.x, y: P.y } : null;
-    // the churchyard is over: let it go
-    if (church2) { S.church2 = 0; church2.dispose(); $('church2').remove(); church2 = null; window.observerChurch2 = null; }
-    loadChurchIn();
-    await onBeat();
-    await tweenOn(S, 'cellar', 1, 2600, k => k);
-    S.cellarCue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);
-    await observe(0);
-    S.cellarCue = 0;
-    await tweenOn(S, 'cellarUp', 1, 1400, k => k);
-    S.cellar = 0; cellar.img = null; cellar.glow = null;
-  }
-  // ---- inside the church (churchin.js, console 13): the cellar dark melts off like ink on the beat to the nave buried in
-  // dust, the ankh where the cross should be; then the vestry and its forbidden books (hovering one opens it big for a
-  // moment); the cipher ledger throbs; taken and read, it shuts, and in its gap a click, a grinding, and the hidden door
-  // swings in: down the stair ----
-  let churchin = null, churchinLoad = null, vault = null, vaultLoad = null;
-  const KEY = () => q0.get('v') || 'b142';
-  const loadChurchIn = () => churchinLoad || (churchinLoad = import('./churchin.js?v=' + KEY()).then(m => {
-    churchin = m.createChurchIn($('churchin'), { onEvent: e => { if (e === 'click') play('click'); if (e === 'grind') play('grind'); if (e === 'tome') play('bookOpen'); if (e === 'tomeShut') play('bookShut'); } });
-    window.observerChurchIn = churchin; return churchin.ready.then(() => churchin);
-  }).catch(e => { console.warn('churchin', e); return null; }));
-  const loadVault = () => vaultLoad || (vaultLoad = import('./vault.js?v=' + KEY()).then(m => {
-    vault = m.createVault($('vault'), { onEvent: e => { if (e === 'snap') play('snap'); } });
-    window.observerVault = vault; return vault.ready.then(() => vault);
-  }).catch(e => { console.warn('vault', e); return null; }));
-  const observe = async (delay = 9000) => {
+  // ---- in through the cellar window: the room of the forbidden books (churchin.js, console 13, at the bookshelf; the
+  // owner: "new bookshelf is shit compared to old one"): the books answer the pointer, opening big; the cipher ledger
+  // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
+  // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
+  // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
+  const KEY = () => q0.get('v') || 'b143';
+  const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
     await waitHold(); seen = true; hideTip('observe'); S.ring = 0;
   };
-  async function churchInScene() {
-    loadChurchIn();
+  const C2 = 'models/web/church2/';
+  const cel = { cipher: null, cv: null, mod: null, bookImg: null, pages: null, hc: null, dark: null, flash: [], strikes: [], pose: 0, moving: false, load: null };
+  const celImg = u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u + '?v=' + KEY(); });
+  const celJson = u => fetch(u + '?v=' + KEY()).then(r => r.json()).catch(() => null);
+  let churchin = null, churchinLoad = null;
+  const loadChurchIn = () => churchinLoad || (churchinLoad = import('./churchin.js?v=' + KEY()).then(m => {
+    churchin = m.createChurchIn($('churchin'), { onEvent: e => { if (e === 'click') play('click'); if (e === 'grind') play('grind'); if (e === 'tome') play('bookOpen'); if (e === 'tomeShut') play('bookShut'); } });
+    window.observerChurchIn = churchin; return churchin.ready.then(() => churchin);
+  }).catch(e => { console.warn('churchin', e); return null; }));
+  // the pages' magic and the Haunter's pictures load while the books are looked at
+  const loadCellar = () => cel.load || (cel.load = Promise.all([
+    celImg('models/web/churchin/cipher_spread.webp'), Promise.resolve(null),   // the old ledger's open pages, as the books' room shows them
+    celImg(C2 + 'haunter_dark.webp'), ...[0, 1, 2, 3, 4, 5].map(i => celImg(C2 + `haunter_flash_${i}.webp`)),
+    import('./cipher.js?v=' + KEY()).catch(e => { console.warn('cipher', e); return null; })
+  ]).then(([book, bj, dark, ...rest]) => {
+    cel.mod = rest.pop(); cel.dark = dark; cel.flash = rest.filter(Boolean); cel.bookImg = book; cel.pages = bj && bj.pages;
+    return true;
+  }));
+  // lightning: each strike a few flickers (bright, a gap, brighter, dying), the thunder after it, the wings in a new place
+  const strike = (near = 1) => {
+    const t0 = performance.now() / 1000, f = [];
+    let s = 0; for (const [d, a] of [[.05, 1], [.07, .12], [.09, .85], [.05, .25], [.22, .7]]) { f.push([s, s + d, a]); s += d; }
+    cel.strikes.push({ t0, f, end: s + .9 }); cel.pose = (cel.pose + 1 + Math.floor(Math.random() * 2)) % Math.max(1, cel.flash.length);
+    setTimeout(() => thunder(near), (ff ? 0 : (.15 + (1 - near) * 1.2) * 1000));
+  };
+  const flashNow = () => {
+    const now = performance.now() / 1000; let v = 0;
+    cel.strikes = cel.strikes.filter(s => now - s.t0 < s.end);
+    for (const s of cel.strikes) { const u = now - s.t0; let a = 0;
+      for (const [a0, a1, k] of s.f) if (u >= a0 && u < a1) a = k;
+      const last = s.f[s.f.length - 1]; if (u >= last[1]) a = last[2] * Math.exp(-(u - last[1]) * 5);
+      v = Math.max(v, a); }
+    return v;
+  };
+  // the Haunter's picture: the dark behind the shelf, and when the lightning comes, the same place lit with its
+  // silhouette black against it (cel.hc, drawn on the page and, after, inside the stone); in the stone the wings move on
+  // between the flashes too (cel.moving)
+  let poseT = 0;
+  const drawHaunt = (t, dt) => {
+    if (!cel.hc) { cel.hc = document.createElement('canvas'); }
+    const c = cel.hc, w = 1280, h = 720; if (c.width !== w) { c.width = w; c.height = h; }
+    const x = c.getContext('2d'); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+    const sx = -openingCam.x * w * .02, sy = -openingCam.y * h * .02;
+    if (cel.dark) x.drawImage(cel.dark, sx - w * .025, sy - h * .025, w * 1.05, h * 1.05);
+    const fl = flashNow();
+    if (cel.moving && cel.flash.length) { poseT += dt * 3.2; cel.pose = Math.floor(poseT) % cel.flash.length; }
+    const im = cel.flash[cel.pose];
+    if (im && fl > 0) {
+      x.globalAlpha = Math.min(1, fl); x.drawImage(im, sx - w * .025, sy - h * .025, w * 1.05, h * 1.05);
+      x.globalCompositeOperation = 'lighter'; x.globalAlpha = Math.max(0, fl - .75) * 1.2; x.drawImage(im, sx - w * .025, sy - h * .025, w * 1.05, h * 1.05);
+      x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    }
+    return c;
+  };
+  async function cellarScene() {
     const ci = await loadChurchIn(); if (!ci) { S.heart = 0; return; }
-    mark('nave');
-    ci.render(0); $('churchin').style.opacity = 1; S.churchin = 1;
-    // the churchyard is over: let it go
+    loadCellar();
+    mark('vestry');
+    // landed in through the window: the dark melts off on the beat to the bookshelf
+    ci.st.move = 1; ci.render(0); $('churchin').style.opacity = 1; S.churchin = 1;
     if (church2) { S.church2 = 0; church2.dispose(); $('church2').remove(); church2 = null; window.observerChurch2 = null; }
     await onBeat();
     await tweenOn(ci.st, 'reveal', 1, 2600, k => k);
     loadVault();
-    // (the owner: "when im in the window something should be pulsing i interact with next ... you just have it going all
-    // over warping to new things") nothing moves on by itself: in the nave the way on to the vestry pulses on the beat,
-    // and only resting on it goes there
-    ci.st.cue = 2; S.nearR = Math.max(44, Math.min(W, H) * .065);
-    await observe(6000);
-    ci.st.cue = 0; S.nearR = 0;
-    mark('vestry');
-    await tweenOn(ci.st, 'move', 1, 4200);
     // the forbidden books answer the pointer by themselves; the cipher ledger calls on the beat
     await wait(1500);
-    ci.st.cue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);   // wide enough that the view's 2% shift under the pointer never slides it off
+    ci.st.cue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);
     await observe();
     ci.st.cue = 0; S.nearR = 0;
+    mark('cipher');
     play('bookOpen');
     await tweenOn(ci.st, 'take', 1, 1500);
-    await tweenOn(ci.st, 'read', 1, 7500, k => k);
+    // the pages: the cipher cracking by magic (cipher.js); without it, the ledger read as before
+    await loadCellar();
+    if (cel.mod && !cel.cipher) {
+      const pr = Math.min(2, devicePixelRatio || 1);
+      cel.cv = document.createElement('canvas'); cel.cv.width = Math.round(W * pr); cel.cv.height = Math.round(H * pr);
+      cel.cipher = cel.mod.createCipher(cel.cv, { bookImg: cel.bookImg, pages: cel.pages, onEvent: e => { if (e === 'ink') play('bookOpen', { gain: .2 }); if (e === 'dark') thunder(.15); } });
+      if (cel.cipher.ready) await cel.cipher.ready;
+    }
+    if (cel.cipher) {
+      S.celRead = 0; await tweenOn(S, 'celRead', 1, 900, k => k);
+      await tweenOn(cel.cipher.st, 't', 1, 14000, k => k);
+      await tweenOn(S, 'celRead', 0, 900, k => k);
+      cel.cipher.dispose(); cel.cipher = null; cel.cv = null;
+      ci.st.read = 1;
+    } else await tweenOn(ci.st, 'read', 1, 7500, k => k);
     play('bookShut');
     await wait(700);
+    // the hidden door in the shelf swings in; it pulses on the beat; resting on it goes through
     await tweenOn(ci.st, 'door', 1, 3800);
-    // the open door pulses on the beat; only resting on it goes down
     ci.st.cue = 3; S.nearR = Math.max(44, Math.min(W, H) * .065);
-    await observe(6000);
+    await observe();
     ci.st.cue = 0; S.nearR = 0;
     await tweenOn(ci.st, 'descend', 1, 6500, k => k);
-    return vaultScene();
+    // through the shelf: the vault, the stone in its box
+    await vaultScene();
+    mark('haunter');
+    loadLabAgain();
+    // in the dark after the lid: a breath, then the lightning crashes and shows it, black in the flash; again; and again
+    S.haunt = 1;
+    await wait(1400);
+    strike(1); await wait(2600);
+    strike(.8); await wait(2200);
+    strike(1); await wait(1600);
+    // the thump of the heart, its ping, and the view goes out of this reality: it was in the stone all along
+    return stoneOutScene();
   }
-  // ---- the vault (vault.js, console 14): the seven-sided pillar, the chairs, the statues, the open box with the stone;
-  // Lillibridge's notes; then the stone pings red, and holding on it is dread, until it sinks into the box and the lid
-  // snaps shut: dark ----
+  // ---- the vault (vault.js, console 14), through the gap in the shelf: the seven-sided pillar, the chairs, the statues,
+  // the open box with the stone; Lillibridge's notes; then the stone pings red, and holding on it is dread, until it sinks
+  // into the box and the lid snaps shut: dark ----
+  let vault = null, vaultLoad = null;
+  const loadVault = () => vaultLoad || (vaultLoad = import('./vault.js?v=' + KEY()).then(m => {
+    vault = m.createVault($('vault'), { onEvent: e => { if (e === 'snap') play('snap'); } });
+    window.observerVault = vault; return vault.ready.then(() => vault);
+  }).catch(e => { console.warn('vault', e); return null; }));
   async function vaultScene() {
-    const v = await loadVault(); if (!v) { S.heart = 0; return; }
+    const v = await loadVault(); if (!v) return;
     mark('vault');
     v.render(0); $('vault').style.opacity = 1; S.vault = 1;
     if (churchin) { S.churchin = 0; churchin.dispose(); $('churchin').remove(); churchin = null; window.observerChurchIn = null; }
     play('drone', { gain: 0 }); fade('drone', .5, 3000);
     await wait(5000);
-    // something shines on him, on the beat
-    v.st.cue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);   // wide enough that the view's 2% shift under the pointer never slides it off
+    v.st.cue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);
     await observe();
     v.st.cue = 0; S.nearR = 0;
     await tweenOn(v.st, 'notes', 1, 1800);
     await wait(7500);
     await tweenOn(v.st, 'notesOut', 1, 1400);
-    // the stone pings red; holding on it is the dread: a long hold that slows as it goes, the screen shaking harder
-    // the hold opens the moment it calls, the red still coming up: a player who goes straight to the stone is not left
-    // resting on it with nothing happening (an observe already rested on must be left and come back to)
     v.st.cue = 2;
     tweenOn(v.st, 'red', 1, 2500);
     S.holdS = 6; S.dreadOn = true;
-    await observe(6000);
-    S.dreadOn = false; S.holdS = 0; S.holdRate = 0;
+    await observe();
+    S.dreadOn = false; S.holdS = 0; S.holdRate = 0; v.st.cue = 0;
     await tweenOn(v.st, 'seal', 1, 1300, k => k);
     S.beatRate = 1;
     await tweenOn(v.st, 'dark', 1, 1600);
     fade('drone', 0, 2500);
-    S.heart = 0;
+  }
+  // ---- out of the stone (lab3d.js): the Haunter's picture is what the stone shows; the view pulls back until the
+  // stone's faces are on it, the lightning still crashing and the wings moving; the stone goes red and pings; resting on
+  // it, the view goes on out of it into Ruth's lab ----
+  let labAgain = null;
+  const loadLabAgain = () => labAgain || (labAgain = (async () => {
+    if (!$('lab')) { const c = document.createElement('canvas'); c.id = 'lab'; document.body.insertBefore(c, $('c')); }
+    labLoad = null; return loadLab();
+  })());
+  async function stoneOutScene() {
+    const l = await loadLabAgain(); if (!l) { S.heart = 0; return; }
+    mark('stone');
+    cel.moving = true;
+    lab.setChurch(drawHaunt(t, 0), null, true);
+    Object.assign(lab.st, { lamp: 1, open: 1, lift: 1, dive: 1, trip: 1, church: 1 });
+    S.heart = 1;
+    await onBeat();
+    // the thump: the stone's faces close over the picture as the view leaves it
+    lab.render(0); $('lab').style.opacity = 1; S.lab = 1; S.haunt = 0;
+    if (vault) { S.vault = 0; release('drone'); vault.dispose(); $('vault').remove(); vault = null; window.observerVault = null; }
+    inStone = true; P.x = W / 2; P.y = H / 2;
+    const thunderOn = (async () => { while (cel.moving) { strike(.5 + .5 * Math.random()); await wait(1800 + Math.random() * 2600); } })();
+    await tweenOn(lab.st, 'church', .5, 3200);   // the scene seen through the stone's faces, each bending it a little, the veins over them
+    // the stone red, pinging on the beat; resting on its heart goes out
+    S.stoneCue = 1; S.nearR = Math.max(26, Math.min(W, H) * .04); S.armR = Math.min(W, H) * .32;
+    await observe();
+    S.stoneCue = 0; inStone = false; S.nearR = 0; S.armR = 0;
+    mark('lab2');
+    tweenOn(lab.st, 'church', 0, 2600);
+    tweenOn(lab.st, 'trip', 0, 3200, k => k);
+    await tweenOn(lab.st, 'dive', 0, 6500);
+    cel.moving = false; await thunderOn;
+    // the cellar is over: let it go
+    Object.assign(cel, { dark: null, flash: [], bookImg: null, hc: null });
   }
 })();
 </script>
