@@ -139,6 +139,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     follow: 0,        // the camera traveling right along the surviving line
     edge: 1,          // black feather on the entering bay's left edge
   };
+  const S0 = { ...S };   // the state as the piece starts, for its loop
   const tweenOn = (o, k, to, ms, ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2) => new Promise(res => {
     const from = o[k], t0 = performance.now(); if (reduce) ms = Math.min(ms, 300); if (ff) ms = 1; else ms *= SLOW;
     const step = now => { const t = Math.min(1, (now - t0) / ms); o[k] = from + (to - from) * ease(t); t < 1 ? requestAnimationFrame(step) : res(); };
@@ -160,22 +161,22 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     ['lab', 'the lab'], ['open', 'the box opens'], ['machine', 'the machine fires'], ['dive', 'into the stone'],
     ['church', 'the church in the stone'], ['study', 'out to the study'],
     ['glasses', 'the field glasses calling'],
-    ['churchrest', 'the church on the hill'], ['cellar', 'the cellar window'], ['cellarroom', 'the cellar'], ['vestry', 'the bookshelf'], ['cipher', 'the cipher'], ['vault', 'the vault'], ['haunter', 'the Haunter in the lightning'], ['stone', 'out through the stone'], ['study2', 'Blake found'], ['diary', 'his diary'], ['glasses2', 'the glasses again'], ['lab2', 'back in the lab']];
+    ['churchrest', 'the church on the hill'], ['cellar', 'the cellar window'], ['cellarroom', 'the cellar'], ['vestry', 'the bookshelf'], ['cipher', 'the cipher'], ['vault', 'the vault'], ['haunter', 'the Haunter in the lightning'], ['stone', 'out through the stone'], ['study2', 'Blake found'], ['diary', 'his diary'], ['glasses2', 'the glasses again'], ['lab2', 'back in the lab'], ['end', 'the end: the stone'], ['home', 'the point home'], ['unravel', 'the lines unwind']];
   const AT = q0.get('at');
   const SCENE_OF = { point: 'opening', lines: 'opening', sweep: 'opening', bay: 'bay', drop: 'bay', underwater: 'bay', floor: 'bay', dark: 'bay',
-    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', study2: 'lab', diary: 'lab', glasses2: 'lab', lab2: 'lab' };
+    lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', study2: 'lab', diary: 'lab', glasses2: 'lab', lab2: 'lab', end: 'lab', home: 'lab', unravel: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b150')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b151')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b150')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b150', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b151')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b151', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b150')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b151')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -614,17 +615,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), gn = ac.createGain();
     bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = .7; gn.gain.value = .22; src.buffer = b; src.connect(bp).connect(gn).connect(bus.sfx); src.start();
   };
-  // the laptop's glass where the painted plate has it (top-left, top-right, bottom-right, bottom-left), on the lid's plane in
-  // metres from its hinge centre: the painting sits it left of the model's lid, so the model's corners put the static over the
-  // bezel and off the right edge (the owner: "the screen animation is too far to the right of the screen")
-  const GLASS = [[-.211, .2537], [.1124, .2523], [.1157, .025], [-.2456, .0662]];
-  window.observerLabLife = () => lab && lab.worldScreen ? GLASS.map(([lx, lz]) => lab.worldScreen(-.03 + lx, .918 + .978 * lz, -(2.6 + .2079 * lz))) : null;
+  // the laptop's glass: the painted plate's four glass corners (top-left, top-right, bottom-right, bottom-left, measured on
+  // a_paint at 2560 wide: 869,368 920,347 930,384 871,402) cast from the plate's camera onto the room's model, so the static
+  // lands where the painted screen lands from any view (the painting's lid falls on the bench and the wall behind it, not on the
+  // model's lid; the owner: "the shape of the static animation doesnt quite match the screen its on")
+  const GLASS = [[-.0443, .8900, -3.0], [.2732, .9046, -2.9805], [.0884, .9526, -2.6024], [-.2204, .9004, -2.7148]];
+  window.observerLabLife = () => lab && lab.worldScreen ? GLASS.map(p => lab.worldScreen(...p)) : null;
   const drawLabLife = () => {
     if (!lab || !(S.lab > 0) || S.dark > 0 || (lab.st.dive || 0) > 0 || !lab.worldScreen) return;
     if (!nyarl) nyarl = img('models/web/room2/nyarlathotep.webp?v=1');
-    // the laptop's screen, its four corners (the lid leans back 12 degrees on the bench under the windows)
-    const lc = (lx, lz) => lab.worldScreen(-.03 + lx, .918 + .978 * lz, -(2.6 + .2079 * lz));
-    const q = GLASS.map(([lx, lz]) => lc(lx, lz));
+    const q = GLASS.map(p => lab.worldScreen(...p));
     // (the owner) it wakes when the pointer passes over it, not by itself
     { const cx0 = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy0 = (q[0].y + q[1].y + q[2].y + q[3].y) / 4, rr0 = Math.max(18, Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y) * .8);
       const overL = mouse.on && Math.hypot(mouse.x - cx0, mouse.y - cy0) < rr0;
@@ -834,13 +834,17 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       // (the owner: "did you make a new fucking room for the cellar instead of putting me in the fucking ceiling") the
       // cellar, landed in through the window: its render filling the screen, shifted a little by the pointer as on the
       // moor (about 2%), the old stair at the far end calling; going up it is one move in toward the stair into the dark
-      const im = cellar.img, k = Math.max(W / im.width, H / im.height) * 1.05 * (1 + 1.6 * S.cellarUp * S.cellarUp);
+      const im = cellar.img, k = Math.max(W / im.width, H / im.height) * 1.05 * (1 + 2.2 * S.cellarUp * S.cellarUp);
       const sx = cellar.stair[0] * im.width, sy = cellar.stair[1] * im.height;
       // the move up centres on the stair as it goes; at rest the picture's middle sits mid-screen
       const ox = W / 2 - openingCam.x * W * .02, oy = H / 2 - openingCam.y * H * .02;
       const ax = im.width / 2 + (sx - im.width / 2) * S.cellarUp, ay = im.height / 2 + (sy - im.height / 2) * S.cellarUp;
-      g.clearRect(0, 0, W, H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-      g.globalAlpha = Math.min(1, S.cellar) * (1 - S.cellarUp);
+      // (the owner: 'cant it just move closer to it') going to the bookshelf is one move in, the room handing over to the
+      // shelf close up (already showing under it, still moving in) with no dark between
+      if (churchin && S.churchin > 0) churchin.render(dt);   // the shelf close up, moving in under the room
+      const hand = 1 - Math.min(1, Math.max(0, (S.cellarUp - .45) / .55));
+      g.clearRect(0, 0, W, H); g.globalAlpha = S.churchin > 0 ? hand : 1; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+      g.globalAlpha = Math.min(1, S.cellar) * (S.churchin > 0 ? hand : 1 - S.cellarUp);
       g.drawImage(im, ox - ax * k, oy - ay * k, im.width * k, im.height * k);
       // (the owner: "instead of a green thing here pinging, make the light coming from up the stairs beat pulse") what
       // calls is the church's light down the stairwell: on each heartbeat the lit stair and wall under it swell brighter
@@ -886,6 +890,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       const p = inStone ? { x: W / 2, y: H / 2 } : lab.st.lift > 0 ? lab.stoneScreen() : lab.screen(); cx = p.x; cy = p.y;   // the ping rides with the stone as it lifts; inside it, its heart at the centre
       if (S.stoneCue) cueOn = 2;   // the stone red and pinging, the Haunter in it (stoneOutScene)
       if (cel.moving) drawHaunt(t, dt);   // the Haunter's picture in the stone, the wings moving and the lightning in it
+      if (S.endBlack > 0) { const sp = lab.stoneScreen(), rr = Math.hypot(W, H) * 1.1 * S.endBlack;
+        const bg = g.createRadialGradient(sp.x, sp.y, rr * .7, sp.x, sp.y, rr + 1); bg.addColorStop(0, 'rgba(5,5,6,1)'); bg.addColorStop(1, 'rgba(5,5,6,0)');
+        g.fillStyle = bg; g.fillRect(0, 0, W, H); }
       g.clearRect(0, 0, W, H);
     } else if (bay && S.follow > 0) {
       bay.st.fade = 1; bay.render(dt);
@@ -988,7 +995,21 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       cx += (p.x - cx) * S.bay; cy += (p.y - cy) * S.bay;
       g.clearRect(0, 0, W, H); if (S.bay < 1) { g.fillStyle = `rgba(5,5,6,${1 - S.bay})`; g.fillRect(0, 0, W, H); }
     } else if (S.church > 0 && churchImg) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); drawChurch(dt); }
-    else { g.fillStyle = '#050506'; g.fillRect(0, 0, W, H); }
+    else {
+      g.fillStyle = '#050506'; g.fillRect(0, 0, W, H);
+      // the ending: the point where the stone was, running off to the right through the dust and coming to rest mid-screen
+      if (endRun.on) {
+        cx = endRun.x; cy = endRun.y;
+        const speed = dt > 0 ? Math.min(W * 3, Math.abs(endRun.shift - endRun.last) / dt) : 0; endRun.last = endRun.shift;
+        const span = W * 1.3; g.save(); g.lineCap = 'round';
+        for (const m of dust) {
+          const par = m.z * 1.25, x = ((m.x * span - endRun.shift * par) % span + span) % span - W * .15, y = m.y * H + Math.sin(t * .35 + m.s * 9) * 8 * m.z;
+          const streak = Math.min(W * .1, speed * par * .03), a = endRun.dust * (.05 + .13 * m.z), w = .5 + 1.5 * m.z;
+          g.strokeStyle = `rgba(205,195,180,${a})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + streak + .01, y); g.stroke();
+        }
+        g.restore();
+      }
+    }
     cx += pointDx; cy += pointDy;
     P.x = cx; P.y = cy;
 
@@ -1045,6 +1066,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       g.lineWidth = 1;
       for (const r of rays) {
         if (S.pull >= 1 && r !== followRay) continue;
+        if (S.unravel > 0 && r !== followRay) {   // the ending: let go one by one as the spinning line passes them
+          const da = ((followRay.a - r.a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          if (da > S.unravel * Math.PI * 2) continue;
+          if (r.strum && r.gathered) { r.gathered = false; strum(r.note, .7, .5); } }
         if (S.sweep > 0 && r !== followRay && swept(r)) {   // gathered into the sweeping line
           // (the owner) the lines that play a note when strummed play it as the sweep gathers them up
           if (r.strum && !r.gathered) { r.gathered = true; strum(r.note, .8, .5); }
@@ -1082,6 +1107,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
         }
       }
       strumAt.x = mouse.x; strumAt.y = mouse.y; strumAt.on = mouse.on;
+      if (S.unravel > 0 && S.unravel < 1) {   // the ending's line, spinning out counter-clockwise
+        const a = followRay.a - S.unravel * Math.PI * 2, x0 = cx + Math.cos(a) * R * 1.3, y0 = cy + Math.sin(a) * R * 1.3;
+        const lg = g.createLinearGradient(x0, y0, cx, cy); lg.addColorStop(0, 'rgba(233,228,218,0)'); lg.addColorStop(1, `rgba(233,228,218,${.3 * S.linesA})`);
+        g.strokeStyle = lg; g.beginPath(); g.moveTo(x0, y0); g.lineTo(cx, cy); g.stroke();
+      }
       if (S.sweep > 0 && S.sweep < 1) {
         const a = sweepAt(), x0 = cx + Math.cos(a) * R * 1.3, y0 = cy + Math.sin(a) * R * 1.3;
         const lg = g.createLinearGradient(x0, y0, cx, cy);
@@ -1273,6 +1303,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     else if (scene === 'bay') { b.remove(); S.pt = 1; skipping = false; loadBay(); await bayScene(); return; }
     else if (scene === 'lab') { b.remove(); S.pt = 1; S.bay = 1; S.dark = 1; skipping = false; if (await loadLab()) await labScene(); return; }
     if (q0.get('at') === 'bay') { b.remove(); S.pt = 1; skipping = false; loadBay(); await bayScene(); return; }
+    // for tests: ?jump=end goes straight to the end (the lab out of the stone), loading nothing before it
+    if (q0.get('jump') === 'end') { b.remove(); skipping = false; const l = await loadLabAgain(); if (!l) return; Object.assign(lab.st, { lamp: 1, open: 1, lift: 1 }); S.heart = 1; return labEnd(); }
     if (q0.get('at') === 'lab') { b.remove(); S.pt = 1; S.bay = 1; S.dark = 1; skipping = false; if (await loadLab()) await labScene(); return; }
     if (scene !== 'opening') {
       await new Promise(res => b.addEventListener('click', e => { e.stopPropagation(); if (want) { startSound(); play('tremble'); } loadBay(); res(); }, { once: true }));
@@ -1294,6 +1326,19 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     await wait(skipping ? 0 : 600);
     tween('lines', 1, 300); $('skip').style.display = 'none';
     eyeT0 = Math.ceil(t / 3.33) * 3.33; S.eye = 1; S.titleA = 1; await wait((eyeT0 - t) * 1000 + 2400);
+    if ((await afterEye()) !== null) return;   // (null: no WebGL, the plain way below)
+    // without WebGL: the point becomes a lamp, going down on a cable into the bay
+    tween('py', .3, 2800); tween('sea', 1, 3200); await wait(2600);
+    $('place').textContent = 'Narragansett Bay · the deepest channel · now'; $('place').classList.add('on');
+    tween('sink', 1, 9000);
+    await say('In 1935, Dr Dexter sank the Shining Trapezohedron here.', 5200);
+    await say('Now his great-granddaughter has come for it.', 5600);
+    tween('floor', 1, 5200); await wait(2600);
+    tween('box', 1, 4200);
+  })();
+  // the opening from the eye on: observed, the eye and title go, the one line sweeps the others up and the view follows it
+  // to the bay. The ending runs it again (the loop)
+  async function afterEye() {
     // the tip only if the point has not been observed after a while, and again now and then
     const howTo = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'rest the cursor on the point' : 'tap the point';
     let observed = false;
@@ -1328,15 +1373,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       await voices;
       return bayScene();
     }
-    // without WebGL: the point becomes a lamp, going down on a cable into the bay
-    tween('py', .3, 2800); tween('sea', 1, 3200); await wait(2600);
-    $('place').textContent = 'Narragansett Bay · the deepest channel · now'; $('place').classList.add('on');
-    tween('sink', 1, 9000);
-    await say('In 1935, Dr Dexter sank the Shining Trapezohedron here.', 5200);
-    await say('Now his great-granddaughter has come for it.', 5600);
-    tween('floor', 1, 5200); await wait(2600);
-    tween('box', 1, 4200);
-  })();
+    return null;
+  }
   // the bay opens round the point: the lamp on its cable from the survey boat's A-frame, just over the water. Observed
   // again, it goes down, and the view follows it under until there is nothing but the point, pinging in the dark
   const howToNow = () => matchMedia('(hover: hover) and (pointer: fine)').matches ? 'rest the cursor on the point' : 'tap the point';
@@ -1529,7 +1567,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b150')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b151')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1554,7 +1592,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b150';
+  const KEY = () => q0.get('v') || 'b151';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
@@ -1635,8 +1673,14 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       S.cellarCue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);
       await observe();
       S.cellarCue = 0; S.nearR = 0;
-      await tweenOn(S, 'cellarUp', 1, 1400, k => k);
+      // one move in to the bookshelf: the room pushing in toward it, handing over to the shelf close up as it walks the last
+      // of the way up to it
+      const ci = await loadChurchIn();
+      if (ci) { Object.assign(ci.st, { move: 1, reveal: 1, approach: 1 }); ci.render(0); $('churchin').style.opacity = 1; S.churchin = 1;
+        setTimeout(() => tweenOn(ci.st, 'approach', 0, 2600, k => 1 - (1 - k) * (1 - k) * (1 - k)), 700); }
+      await tweenOn(S, 'cellarUp', 1, 1600, k => k * k);
       S.cellar = 0; cellar.img = null; cellar.glow = null;
+      if (ci) await wait(1700);
     }
     return shelfScene();
   }
@@ -1645,10 +1689,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     loadCellar();
     mark('vestry');
     // landed in through the window: the dark melts off on the beat to the bookshelf
+    const walked = S.churchin > 0 && ci.st.reveal >= 1;   // came in walking up to it from the cellar
     ci.st.move = 1; ci.render(0); $('churchin').style.opacity = 1; S.churchin = 1;
     if (church2) { S.church2 = 0; church2.dispose(); $('church2').remove(); church2 = null; window.observerChurch2 = null; }
-    await onBeat();
-    await tweenOn(ci.st, 'reveal', 1, 2600, k => k);
+    if (!walked) { await onBeat(); await tweenOn(ci.st, 'reveal', 1, 2600, k => k); }
     loadVault();
     // the forbidden books answer the pointer by themselves; the cipher ledger calls on the beat
     await wait(1500);
@@ -1813,15 +1857,82 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     await tweenOn(lab.st, 'church', 1, 1400);
     cel.moving = false;
     await deadStudyScene();
-    // then into the glasses again, and out of the stone into Ruth's lab
+    return labEnd();
+  }
+  // then into the glasses again, and out of the stone into Ruth's lab
+  async function labEnd() {
     mark('lab2');
     S.lab = 1; $('lab').style.opacity = 1;
+    // (the owner's ending) the room as it is left: Ruth dead by the stone, the books' writing scratched over every surface
+    const ended = await lab.setEnd('models/web/room2/end_paint.webp?v=' + KEY(), 'models/web/room2/end_glow.webp?v=' + KEY());
+    lab.st.end = ended ? 1 : 0;
     Object.assign(lab.st, { dive: 1, trip: 1, church: 0 }); lab.render(0);
+    decodeAll();   // the opening's sounds, let go after it, for the loop
     tweenOn(lab.st, 'trip', 0, 3200, k => k);
     await tweenOn(lab.st, 'dive', 0, 6500);
-    // the cellar is over: let it go
+    // the stone pings; resting on it, on the thump, it blacks out from the centre, leaving the point
+    mark('end');
+    window.__endCue = () => S.stoneCue === 1;
+    S.stoneCue = 1; S.nearR = Math.max(26, Math.min(W, H) * .04);
+    await observe();
+    S.stoneCue = 0; S.nearR = 0;
+    await onBeat();
+    const sp = lab.stoneScreen();
+    await tweenOn(S, 'endBlack', 1, 1100, k => k * k);
+    S.lab = 0; lab.dispose(); $('lab').remove(); lab = null; window.observerLab = null; S.endBlack = 0;
     Object.assign(cel, { dark: null, flash: [], bookImg: null, hc: null });
+    return pointHome(sp);
   }
+  // ---- the point, home: the white point from the opening where the stone was; the waterphone, and it runs off to the
+  // right through the dust, the view catching it up until it rests in the middle; on the thump the line spins out
+  // counter-clockwise letting go every line it gathered; on the next the eye opens with the title; then round again ----
+  const endRun = { on: false, x: 0, y: 0, shift: 0, last: 0, dust: 0 };
+  async function pointHome(sp) {
+    mark('home');
+    S.heart = 0; S.pt = 1; S.py = .5; inStone = false;
+    Object.assign(endRun, { on: true, x: sp.x, y: sp.y, shift: 0, last: 0, dust: 0 });
+    play('follow'); followVolume(false);
+    // out to the right, fast, the dust streaming past; then the view catches up and it settles in the middle
+    const x0 = sp.x, y0 = sp.y, ms = 6500 * SLOW;
+    await new Promise(res => { const t0 = performance.now();
+      const step = now => { const u = Math.min(1, (now - t0) / ms);
+        const run = Math.sin(Math.PI * Math.min(1, u / .7)) * (1 - u * .3), settle = ease01((u - .35) / .65);
+        endRun.x = x0 + (W * .78 - x0) * ease01(u / .35) * (1 - settle) + (W / 2 - x0) * settle * (1 - (1 - settle) * 0);
+        endRun.y = y0 + (H / 2 - y0) * ease01(u / .6);
+        endRun.shift += W * 2.2 * run * (16 / 1000) * (ff ? 0 : 1); endRun.dust = Math.min(1, u * 6) * (1 - ease01((u - .8) / .2));
+        u < 1 ? requestAnimationFrame(step) : res(); };
+      requestAnimationFrame(step); });
+    endRun.x = W / 2; endRun.y = H / 2; endRun.dust = 0;
+    fade('follow', 0, 2500);
+    // the line spins out, letting the lines go
+    for (const r of rays) { r.gathered = true; r.pluckT = -9; }
+    S.lines = 1; S.pull = 0; S.sweep = 0; S.linesA = 1; S.unravel = 0;
+    await onBeat();
+    mark('unravel');
+    play('lines');
+    await tweenOn(S, 'unravel', 1, 2600, k => 1 - (1 - k) * (1 - k));
+    S.unravel = 0;
+    // the eye, on the next thump, and the title in it
+    drawTitle();
+    await onBeat();
+    eyeT0 = Math.ceil(t / 3.33) * 3.33; nextBlink = 1e9; S.eye = 1; S.titleA = 1; await wait((eyeT0 - t) * 1000 + 2400);
+    // round again: everything after the opening made new, and on from the eye as the first time
+    endRun.on = false;
+    resetForLoop();
+    return afterEye();
+  }
+  const resetForLoop = () => {
+    const keep = { pt: 1, py: .5, lines: 1, linesA: 1, eye: 1, titleA: 1 };
+    Object.assign(S, S0, keep); S.unravel = 0; S.endBlack = 0;
+    for (const r of rays) { r.gathered = false; r.pluckT = -9; }
+    washT0 = -1; lastShift = 0;
+    bay = null; bayLoad = null; lab = null; labLoad = null; study = null; studyLoad = null; church2 = null; church2Load = null;
+    churchin = null; churchinLoad = null; vault = null; vaultLoad = null; labAgain = null; cel.load = null;
+    // the scenes' canvases, made again in their order under the page's own
+    for (const id of ['bay', 'lab', 'study', 'church2', 'churchin', 'vault']) if (!$(id)) { const c = document.createElement('canvas'); c.id = id; document.body.insertBefore(c, $('c')); }
+    for (const id of ['bay', 'lab', 'study', 'church2', 'churchin', 'vault']) { const c = $(id); c.style.opacity = ''; c.style.transform = ''; document.body.insertBefore(c, $('c')); }
+  };
+
 })();
 </script>
 </body>

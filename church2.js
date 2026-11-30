@@ -409,7 +409,7 @@ export function createChurch(canvas, { onEvent } = {}) {
         // bursting into a cloud of soot that spreads, sinks and thins away
         if (sweep.w >= 0.0) { float t = sweep.w, h = sweep.z; vec2 top = sweep.xy;
           if (t < .55) { float rise = 1.0 - pow(1.0 - min(1.0, t / .18), 3.0), wob = t > .18 ? sin((t - .18) * 40.0) * .12 : 0.0;
-            vec2 q = (pp - top) / h; q.y += rise * 1.15; q.x -= wob * (-q.y) * .3;
+            vec2 q = (pp - top) / h; q.y += -1.2 + .9 * rise; q.x -= wob * (-q.y) * .3;   // (the owner) only his top half out: the lip cuts him at the waist
             float body = length(max(abs(q - vec2(0.0, -.35)) - vec2(.13, .32), 0.0)) - .04;
             float head = length(q - vec2(0.0, -.82)) - .13;
             float hat = length(max(abs(q - vec2(0.0, -1.03)) - vec2(.09, .1), 0.0)), brim = length(max(abs(q - vec2(0.0, -.94)) - vec2(.17, .015), 0.0));
@@ -634,7 +634,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     }
     // the sweep: up out of the chimney, the brush waving, then gone in a burst of soot
     const sp = spots.sweep, svu = U.sweep.value;
-    if (sp.t < 0 || !sw) svu.w = -1; else svu.set(sw.x * pr, sw.y * pr, 24 * unit * pr, sp.t);
+    if (sp.t < 0 || !sw) svu.w = -1; else svu.set(sw.x * pr, (sw.y + 8 * unit) * pr, 24 * unit * pr, sp.t);   // down into the chimney's mouth, so he comes up out of it
     // the light: the curtain twitches across, out, a beat, back on
     const lt = spots.light, lv = U.lamp.value;
     if (lt.t < 0 || !wn) lv.w = 0;

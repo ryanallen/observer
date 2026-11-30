@@ -76,7 +76,7 @@ export function createLab(canvas, opts = {}) {
   const photonSprites = Array.from({ length: 3 }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffe0c0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); scene.add(sp); return sp; });
 
   // dive: the move in to the stone, 0 to 1; trip: the visions inside it showing, 0 to 1; church: the church taking over
-  const st = { lamp: 0, open: 0, lift: 0, flash: 0, pulse: 0, fade: 1, beam: 0, dive: 0, trip: 0, church: 0 };
+  const st = { lamp: 0, open: 0, lift: 0, flash: 0, pulse: 0, fade: 1, beam: 0, dive: 0, trip: 0, church: 0, end: 0 };
   const nodes = {};
   let bulbMat = null, box = null, stone = null, gemMat = null, glowAt = null, stoneFrom = new THREE.Vector3(), stoneHang = new THREE.Vector3();
   const hinges = [], emissive = { monitor: null, indicators: [] };
@@ -319,12 +319,13 @@ export function createLab(canvas, opts = {}) {
       pB: { value: null }, dB: { value: null }, vpB: { value: new THREE.Matrix4() }, vB: { value: new THREE.Matrix4() }, rB: { value: new THREE.Vector2(1, 30) }, wB: { value: 0 },
       focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, near: { value: 1 }, far: { value: 100 }, amount: { value: 1 }, resolution: { value: new THREE.Vector2(1, 1) },
       tBox: { value: null }, tBoxUv: { value: null }, pAb: { value: null }, pBb: { value: null }, lbA: { value: 0 }, lbB: { value: 0 },
-      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, planeK: { value: 0 }, zP: { value: new THREE.Vector3() }, zN: { value: new THREE.Vector3(0, 0, -1) }, sharpAt: { value: new THREE.Vector3() }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, ...lensUniforms() },
+      fzTex: { value: null }, useT: { value: 0 }, trust: { value: 0 }, boxOn: { value: 0 }, cropA: { value: null }, cropB: { value: null }, hasCropA: { value: 0 }, hasCropB: { value: 0 }, cropRect: { value: new THREE.Vector4(0, 0, 1, 1) }, boxStill: { value: 0 }, liveStone: { value: 0 }, planeK: { value: 0 }, zP: { value: new THREE.Vector3() }, zN: { value: new THREE.Vector3(0, 0, -1) }, sharpAt: { value: new THREE.Vector3() }, flipOn: { value: 0 }, flipU: { value: 0 }, flipRed: { value: 0 }, flipMoon: { value: null }, flipRedT: { value: null }, dof: { value: LAB_DOF }, endGlow: { value: null }, endK: { value: 0 }, endVP: { value: new THREE.Matrix4() }, ...lensUniforms() },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <packing>
       uniform sampler2D tBox, tBoxUv, pAb, pBb, fzTex; uniform float lbA, lbB, useT, dof, trust, boxOn;
       uniform sampler2D tDiffuse, tDepth, pA, dA, pB, dB; uniform mat4 invProj, camWorld, vpA, vA, vpB, vB; uniform vec2 rA, rB, focusUv, resolution; uniform float wA, wB, near, far, amount, band; varying vec2 vUv;
       ${LENS_GLSL}
+      uniform sampler2D endGlow; uniform float endK; uniform mat4 endVP;
       uniform sampler2D cropA, cropB; uniform float hasCropA, hasCropB, boxStill, liveStone, planeK, flipOn, flipU, flipRed; uniform sampler2D flipMoon, flipRedT; uniform vec4 cropRect; uniform vec3 zP, zN, sharpAt;
       // the box's pixels: from the 4x render of its region where the place falls inside it, else from the full render
       // one frame of the flipbook (frame f of 12 in a 4x3 atlas; y up in the crop), crossfading to the next, moon-lit to red-lit
@@ -416,6 +417,11 @@ export function createLab(canvas, opts = {}) {
         col = mix(col, base, bm * (1.0 - min(1.0, bw)) * (1.0 - boxStill));
         // the live stone, hanging over the paintings: the live frame shows through where it is
         col = mix(col, base, lm * liveStone);
+        // the end (the owner: "symbols and writing ... scratched across all the surfaces of the room and they pulse red glow with
+        // the pulsing beat"): the scratches' insides, from the end render's mask, glowing red with the stone's heartbeat
+        if (endK > 0.0) { vec4 ce = endVP * vec4(w, 1.0); vec2 ue = ce.xy / ce.w * .5 + .5;
+          if (ce.w > 0.0 && ue.x > 0.0 && ue.x < 1.0 && ue.y > 0.0 && ue.y < 1.0) { float g = texture2D(endGlow, ue).r;
+            col += vec3(1.0, .12, .04) * g * endK * k + vec3(.5, .05, .02) * g * g * endK * endK * k; } }
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -471,6 +477,14 @@ export function createLab(canvas, opts = {}) {
     c.matrixWorldInverse.copy(c.matrixWorld).invert();
     if (cj.projectionMatrix) c.projectionMatrix.fromArray(cj.projectionMatrix); else { c.updateProjectionMatrix(); cj.projectionMatrix = c.projectionMatrix.toArray(); }
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); return c; };
+  // the end: the room as it is left (Ruth dead, the scratches), laid in place of both paintings, and the scratches' mask
+  const setEnd = async (paintUrl, glowUrl) => {
+    const tl = new THREE.TextureLoader(), ld = u => tl.loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; renderer.initTexture(t); return t; }).catch(() => null);
+    const [pt, gt] = await Promise.all([ld(paintUrl), ld(glowUrl)]); if (!pt) return false;
+    for (const k of ['a', 'open']) if (keys[k]) { keys[k].tex = pt; if (keys[k].texBox) keys[k].texBox = pt; keys[k].crop = null; }
+    if (gt && keys.a) { proj.uniforms.endGlow.value = gt; proj.uniforms.endVP.value.copy(keys.a.vp); }
+    return true;
+  };
   const loadProjection = async (base = 'models/web/room2/', names = ['a', 'open']) => {
     const tl = new THREE.TextureLoader(), get = u => fetch(u).then(r => r.ok ? r.json() : null).then(j => typeof j === 'string' ? JSON.parse(j) : j).catch(() => null);
     await ready;
@@ -581,6 +595,7 @@ export function createLab(canvas, opts = {}) {
     return T.multiply(key.cam.projectionMatrix.clone());
   };
   const setSlot = (slot, key, w) => { const u = proj.uniforms; u['w' + slot].value = key ? w : 0; if (!key) return;
+    if (slot === 'A') u.endK.value = u.endGlow.value ? st.end * (.25 + .9 * Math.min(1, st.pulse)) : 0;
     u['crop' + slot].value = key.crop || null; u['hasCrop' + slot].value = key.crop ? 1 : 0;
     u['p' + slot].value = key.tex; u['d' + slot].value = key.depth.texture; u['vp' + slot].value.copy(key.vp); u['v' + slot].value.copy(key.cam.matrixWorldInverse); u['r' + slot].value.set(key.range[0], key.range[1]); };
   const focus = new ShaderPass({
@@ -969,6 +984,6 @@ export function createLab(canvas, opts = {}) {
   const cameraJSON = () => ({ position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov, aspect: camera.aspect, near: camera.near, far: camera.far,
     view: camera.view && camera.view.enabled ? { fullWidth: camera.view.fullWidth, fullHeight: camera.view.fullHeight, offsetX: camera.view.offsetX, offsetY: camera.view.offsetY, width: camera.view.width, height: camera.view.height } : null,
     projectionMatrix: camera.projectionMatrix.toArray(), matrixWorld: camera.matrixWorld.toArray(), width: W, height: H });
-  return { worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
+  return { setEnd, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
     is3d: true, get box() { return box; }, camera, scene, boxRT, setOpenAngle: a => { OPEN_ANGLE = a; if (Object.values(keys).some(k => k.liveBox)) bakeBoxUv(); } };
 }

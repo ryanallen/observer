@@ -39,7 +39,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
   let W = 1, H = 1;
   const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 1);
   const camera = new THREE.PerspectiveCamera(21.2, 16 / 9, .05, 200); camera.matrixAutoUpdate = false;
-  const st = { reveal: 0, move: 0, cue: 0, pulse: 0, take: 0, read: 0, door: 0, descend: 0 };
+  const st = { approach: 0, reveal: 0, move: 0, cue: 0, pulse: 0, take: 0, read: 0, door: 0, descend: 0 };
   const emit = (e, a) => { if (onEvent) onEvent(e, a); };
 
   // the renders, each laid on the room from its own camera; where a camera did not see a surface, the other's
@@ -347,7 +347,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     // (from the man's eye in the aisle the nave is a zoom on the screen's doorway between the piers, the eye standing
     // still, so nothing opens up that the render never saw behind the piers and the pews)
     const push = ss(m, 0, .5), zk = m < .5 ? 1 + 2.4 * push * push : 1;
-    const pos = m < .5 ? cams.nave.pos.clone() : cams.vest.pos.clone().addScaledVector(fwdV, .5 * (1 - ss(m, .5, 1)));
+    const pos = m < .5 ? cams.nave.pos.clone() : cams.vest.pos.clone().addScaledVector(fwdV, .5 * (1 - ss(m, .5, 1)) - 1.2 * st.approach);   // approach: walking up to the shelf from the cellar
     paintU.dim.value = m < .5 ? 1 - ss(m, .36, .5) : ss(m, .5, .66);
     if (st.descend > 0 && door) { const into = door.c.clone().add(new THREE.Vector3(.4, -.3, 0)); pos.lerp(into, ss(st.descend, 0, .35) * .8); }
     const d = pos.distanceTo(cams.vest.pos) + 4, n = Math.max(.05, Math.min(1, d * .05)), f = R + 60;
