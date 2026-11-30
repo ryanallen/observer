@@ -479,13 +479,17 @@ export function createLab(canvas, opts = {}) {
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); return c; };
   // the end: the room as it is left (Ruth dead, the scratches), laid in place of both paintings, and the scratches' mask
   const setEnd = async (paintUrl, glowUrl) => {
+    if (projP) await projP.catch(() => null);
     const tl = new THREE.TextureLoader(), ld = u => tl.loadAsync(u).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; renderer.initTexture(t); return t; }).catch(() => null);
     const [pt, gt] = await Promise.all([ld(paintUrl), ld(glowUrl)]); if (!pt) return false;
     for (const k of ['a', 'open']) if (keys[k]) { keys[k].tex = pt; if (keys[k].texBox) keys[k].texBox = pt; keys[k].crop = null; }
+    proj.uniforms.flipMoon.value = null; proj.uniforms.flipRedT.value = null;   // the box's own flipbook frames are the old room's
     if (gt && keys.a) { proj.uniforms.endGlow.value = gt; proj.uniforms.endVP.value.copy(keys.a.vp); }
     return true;
   };
-  const loadProjection = async (base = 'models/web/room2/', names = ['a', 'open']) => {
+  let projP = null;   // the paintings loading, so the end can wait for them before it lays its own over them
+  const loadProjection = (...a) => (projP = loadProjection0(...a));
+  const loadProjection0 = async (base = 'models/web/room2/', names = ['a', 'open']) => {
     const tl = new THREE.TextureLoader(), get = u => fetch(u).then(r => r.ok ? r.json() : null).then(j => typeof j === 'string' ? JSON.parse(j) : j).catch(() => null);
     await ready;
     await Promise.all(names.map(async k => {
