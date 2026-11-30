@@ -56,7 +56,11 @@ const SHIFT_ROOM = .045;        // the pointer's shift, as a share of the view k
 // the church as the page holds it (lab3d.js churchFrame): covering the screen a little larger than it, held at the top
 const CHURCH_ZOOM = 1.05, CHURCH_SHIFT = .02, CHURCH_FOCUS = .5;   // as the page and the lab frame the church in the stone
 
-export function createStudy(canvas, { onEvent } = {}) {
+// variant 'dead' (the owner: "zoom out to blakes study first. this time its changed. no more cat. fire is out. Blake found
+// dead at his desk"): the same room in console 11's renders of it so (wide_dead_*, far_dead_*), the cat never wakes, and
+// the diary on the desk (study_dead.json) is where the page's pulse sits: diaryScreen()
+export function createStudy(canvas, { onEvent, variant } = {}) {
+  const V = variant === 'dead';
   const mobile = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
@@ -131,8 +135,9 @@ export function createStudy(canvas, { onEvent } = {}) {
   // only once the room is ready, so they never hold up the first frame
   const spare = [];   // textures swapped in and out, freed with the rest
   const nocatLoad = () => Promise.all([tex(BASE + 'wide_nocat_paint_2x.webp').catch(() => null), tex(BASE + 'far_nocat_paint.webp').catch(() => null)]);
-  const farLoad = Promise.all([json(BASE + 'far_camera.json'), tex(BASE + 'far_paint.webp')]).catch(() => null);
-  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'study.glb')), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), tex(BASE + 'wide_paint_2x.webp'), glassesLoad, farLoad, hoverLoad]).then(([g, wj, cj, paint, gg, far, hv]) => {
+  const farLoad = Promise.all([json(BASE + 'far_camera.json'), (V ? tex(BASE + 'far_dead_paint.webp').catch(() => tex(BASE + 'far_paint.webp')) : tex(BASE + 'far_paint.webp'))]).catch(() => null);
+  const deadLoad = V ? json(BASE + 'study_dead.json').catch(() => null) : Promise.resolve(null);
+  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'study.glb')), json(BASE + 'wide_camera.json'), json(BASE + 'close_camera.json'), (V ? tex(BASE + 'wide_dead_paint_2x.webp').catch(() => tex(BASE + 'wide_paint_2x.webp')) : tex(BASE + 'wide_paint_2x.webp')), glassesLoad, farLoad, hoverLoad, deadLoad]).then(([g, wj, cj, paint, gg, far, hv, dj]) => {
     paintU.paint.value = paint;
     const room = g.scene; room.updateMatrixWorld(true);
     const fg = room.getObjectByName('field_glasses'), ec = room.getObjectByName('eyepiece_center');
@@ -162,6 +167,7 @@ export function createStudy(canvas, { onEvent } = {}) {
     const merged = mergeGeometries(list, false); list.forEach(x => x.dispose());
     const roomMesh = new THREE.Mesh(merged, roomMat); roomMesh.matrixAutoUpdate = false;
     scene.add(roomMesh);
+    deadInfo = { dj, wj, roomMesh };
     // the pieces that move, still in their places in the room
     for (const p of PIECES) { const o = room.getObjectByName(p.name); if (!o) continue;
       const parent = o.parent; o.updateMatrixWorld(true); const m = o.matrixWorld.clone(); scene.add(o); o.matrixAutoUpdate = true;
@@ -423,7 +429,7 @@ export function createStudy(canvas, { onEvent } = {}) {
     { const fp = new THREE.Vector3(.85, .3, 1.99), vz = fp.clone().applyMatrix4(camera.matrixWorldInverse), c = fp.clone().project(camera);
       const pr2 = renderer.getPixelRatio(), ppm = Math.abs(camera.projectionMatrix.elements[5]) * H * pr2 / 2 / Math.max(.05, -vz.z);
       lensU.firePx.value.set((c.x * .5 + .5) * W * pr2, (1 - (c.y * .5 + .5)) * H * pr2, c.z < 1 && -vz.z > 0 ? ppm : 0); lensU.fireZ.value = -vz.z;
-      lensU.time.value = time; lensU.fireOn.value = THREE.MathUtils.smoothstep(st.out, .25, .5); }
+      lensU.time.value = time; lensU.fireOn.value = V ? 0 : THREE.MathUtils.smoothstep(st.out, .25, .5); }   // (dead: the fire is out)
     if (cams.far) {                                         // all the far render's by the rest, which is its own camera
       // a far camera nearer than the wide one sees all the way in: hand over early, close by the desk where the macro
       // blur hides the two renders crossing, so nothing is ever doubled out in the room
@@ -450,6 +456,16 @@ export function createStudy(canvas, { onEvent } = {}) {
   };
   // where the eyepiece is on screen this frame (CSS pixels)
   const eyeAt = { x: 0, y: 0 };
+  // the diary: a ray from the far camera (or the wide) through its pixel onto the room, once, then on the screen each time
+  let deadInfo = null, diary = null;
+  const diaryScreen = () => {
+    if (!diary && deadInfo && deadInfo.dj && cams) { const d = deadInfo.dj.diary || {}, f = d.far && cams.far ? ['far', d.far] : d.wide ? ['wide', d.wide] : null;
+      if (f) { const c = cams[f[0]], pc = new THREE.PerspectiveCamera(); pc.matrixAutoUpdate = false; pc.matrixWorld.compose(c.pos, c.q, new THREE.Vector3(1, 1, 1));
+        pc.matrixWorldInverse.copy(pc.matrixWorld).invert(); pc.projectionMatrix.copy(c.P); pc.projectionMatrixInverse.copy(c.P).invert();
+        const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(f[1][0] * 2 - 1, 1 - f[1][1] * 2), pc);
+        const hit = ray.intersectObject(deadInfo.roomMesh, false)[0]; diary = hit ? hit.point : null; } }
+    if (!diary) return null; const q = diary.clone().project(camera); return { x: (q.x * .5 + .5) * W, y: (-q.y * .5 + .5) * H };
+  };
   // the cat in fur: 17's model of the same cat (its meshes match the clay's, node for node), black fur lit by the room;
   // its fur fades in over the painted cat as it wakes and out again as it curls back
   function catFur(p, cat, hs) {
@@ -511,7 +527,7 @@ export function createStudy(canvas, { onEvent } = {}) {
       if (farNocat) paintU.farPaint.value = moving ? farNocat : farMain;
       const k = 1 - Math.min(1, a / FADE, (1 - a) / FADE); catU.plateK.value = nocat ? Math.max(0, Math.min(1, k)) : 0;
       catU.catWide.value = paintMain; catU.catFar.value = farMain || paintMain;
-      lamp.intensity = on ? .9 : 0; fire.intensity = on ? .6 : 0;
+      lamp.intensity = on ? .9 : 0; fire.intensity = on && !V ? .6 : 0;
       let t = a * total - .2; for (const k in act) act[k].a.setEffectiveWeight(0);
       if (t < 0) t = 0;
       for (const [n, dir] of SEQ) { const d = act[n].d; if (t <= d || n === SEQ[SEQ.length - 1][0] && dir === SEQ[SEQ.length - 1][1]) { const A = act[n].a; A.setEffectiveWeight(1); A.time = dir > 0 ? Math.min(t, d) : Math.max(0, d - Math.min(t, d)); break; } t -= d; }
@@ -561,7 +577,7 @@ export function createStudy(canvas, { onEvent } = {}) {
   const animate = dt => {
     const px = (look.x + 1) * .5 * W, py = (look.y + 1) * .5 * H;
     for (const p of PIECES) {
-      if (!p.node) continue;
+      if (!p.node || (V && p.name === 'cat')) continue;
       const c = p.centre.clone().project(camera), cx = (c.x * .5 + .5) * W, cy = (-c.y * .5 + .5) * H;
       const e = p.centre.clone().add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(p.radius)).project(camera);
       const r = Math.max(16, Math.abs((e.x - c.x) * .5 * W) * .55);   // inside the thing itself, not its neighbours
@@ -587,5 +603,5 @@ export function createStudy(canvas, { onEvent } = {}) {
     for (const t of new Set([...spare, paintU.paint.value, paintU.farPaint.value])) if (t) t.dispose(); if (church) church.dispose();
     wideDepthRT.dispose(); farDepthRT.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), get eye() { return eye; } };
+  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), diaryScreen, get eye() { return eye; } };
 }
