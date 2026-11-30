@@ -169,16 +169,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', study2: 'lab', diary: 'lab', glasses2: 'lab', lab2: 'lab', end: 'lab', home: 'lab', unravel: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b160')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b161')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b160')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b160', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b161')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b161', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b160')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b161')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -838,6 +838,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       vault.render(dt);
       const p = vault.st.cue === 2 ? vault.stone() : vault.notes(); cx = p.x; cy = p.y;
       cueOn = vault.st.cue ? (vault.st.cue === 2 ? 2 : 1) : 0;
+      if (bookCue) { const bp = bookCue(); cx = bp.x; cy = bp.y; cueOn = 1; }
       g.clearRect(0, 0, W, H);
       let room = 1;
       if (S.glitch > 0 && lab) {   // the glitch into the stone: the room torn on and off over it, blending, until it is gone
@@ -846,6 +847,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
         room = Math.max(0, Math.min(1, r1 < gk * 1.15 ? .15 * (1 - gk) + .35 * r2 * (1 - gk) : 1 - .4 * r2 * gk)) * (1 - gk * gk);
         $('vault').style.opacity = room;
       }
+      if (!(S.haunt > 0) && vault.worldScreen) drawChairBlood(vault, dt);
       if (S.haunt > 0) { drawHaunt(t, dt); g.globalAlpha = Math.min(1, S.haunt) * room; g.drawImage(cel.hc, 0, 0, W, H);
         if (S.glitch > 0 && S.glitch < 1) {   // tears: bands of the room shifted sideways
           for (let i = 0; i < 4; i++) { const hs = hash1(Math.floor(t * 15) + i * 3.1); if (hs > .6) continue;
@@ -919,7 +921,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     } else if (lab && S.lab > 0) {
       lab.render(dt);
       const p = inStone ? { x: W / 2, y: H / 2 } : lab.st.lift > 0 ? lab.stoneScreen() : lab.screen(); cx = p.x; cy = p.y;   // the ping rides with the stone as it lifts; inside it, its heart at the centre
-      if (S.stoneCue) cueOn = 2;   // the stone red and pinging, the Haunter in it (stoneOutScene)
+      if (S.stoneCue) cueOn = 2;
+      if (S.endPing) cueOn = 1;   // in the stone at the end: the pale ping, on each beat   // the stone red and pinging, the Haunter in it (stoneOutScene)
       if (cel.moving) drawHaunt(t, dt);   // the Haunter's picture in the stone, the wings moving and the lightning in it
       if (S.endBlack > 0) { const rr = Math.hypot(W, H) * .6 * S.endBlack;
         const bg = g.createRadialGradient(W / 2, H / 2, rr * .5, W / 2, H / 2, rr + 1); bg.addColorStop(0, 'rgba(5,5,6,1)'); bg.addColorStop(1, 'rgba(5,5,6,0)');
@@ -1603,7 +1606,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b160')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b161')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1628,7 +1631,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b160';
+  const KEY = () => q0.get('v') || 'b161';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
@@ -1921,8 +1924,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       Object.assign(lab.st, { lamp: 1, open: 1, lift: 1, dive: 1, trip: 1, church: .8 }); S.heart = 1;
       lab.render(0); $('lab').style.opacity = 1;
       // the second flash flickers on through the whole tear, lighting it in the room and in the stone alike
-      strike(1, false, [[.05, 1], [.06, .2], [.08, .9], [.1, .45], [.07, 1], [.12, .55], [.06, .95], [.15, .7], [.1, .9], [.3, .75], [.45, .6]]); S.glitch = 0;
+      strike(1, true, [[.05, 1], [.06, .2], [.08, .9], [.1, .45], [.07, 1], [.12, .55], [.06, .95], [.15, .7], [.1, .9], [.3, .75], [.45, .6]]); S.glitch = 0;
       tweenOn(lab.st, 'church', .5, 3600);
+      // (the owner: "the 3rd lightning sound cuts out weird ... just fade out the 2nd one") this flash is silent; the thunder
+      // still rolling fades away under the tear into the stone
+      for (const k of ['thunderA', 'thunderB']) { fade(k, 0, 2600); setTimeout(() => release(k), 2800); }
       await tweenOn(S, 'glitch', 1, 2000, k => k);
     } else { strike(1); await wait(1600); }
     // it was in the stone all along
@@ -1936,6 +1942,80 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     vault = m.createVault($('vault'), { onEvent: e => { if (e === 'snap') play('snap'); } });
     window.observerVault = vault; return vault.ready.then(() => vault);
   }).catch(e => { console.warn('vault', e); return null; }));
+  // (the owner: "hovering over any of these chairs should have blood waterfall down from the ceiling onto the chair and
+  // splash out onto puddles then stop. the mess and puddles remain") the seven chairs' seats (vault.glb), the pillar the
+  // back one stands behind; each chair once: a stream from the dark of the vault onto the seat, splashing off it, pooling
+  // round the chair's feet; the stream stops; the pool and the stained seat stay
+  const VCHAIRS = [[.925, 1.921], [2.111, .482], [1.684, -1.343], [0, -2.45], [-1.682, -1.341], [-2.09, .477], [-.915, 1.9]];
+  const vBlood = { chairs: VCHAIRS.map(([x, z], i) => ({ x, z, t0: -1, was: false, pool: 0, lobes: Array.from({ length: 9 }, (_, k) => .7 + .6 * fxHash(i * 13 + k)), drops: [] })) };
+  // the pour: a thick wet rush, low, swelling and stopping
+  const pour = (d = 3.6) => {
+    if (!ac || !soundOn || !bus) return;
+    const sr = ac.sampleRate, n = Math.round(sr * d), b = ac.createBuffer(1, n, sr), x = b.getChannelData(0); let br = 0;
+    for (let i = 0; i < n; i++) { const u = i / n, env = Math.min(1, u * 14) * (u < .8 ? 1 : Math.pow(1 - (u - .8) / .2, 2)); br = br * .9 + (Math.random() * 2 - 1) * .3;
+      x[i] = (br * 1.6 + (Math.random() * 2 - 1) * .15) * env * (.7 + .3 * Math.sin(u * d * 2 * Math.PI * 7 + Math.sin(u * 40))) * (Math.random() < .002 ? 3 : 1); }
+    const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), gn = ac.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = .8; gn.gain.value = .45; src.buffer = b; src.connect(bp).connect(gn).connect(bus.sfx); src.start();
+  };
+  const drawChairBlood = (v, dt) => {
+    const P = (x, y, z) => v.worldScreen(x, y, z), fade = 1 - (v.st.dark || 0); if (fade <= 0) return;
+    // the pillar and the box on it, which stand in front of the back chair
+    const pc = [[-.33, 0], [.33, 0], [-.33, 1.6], [.33, 1.6]].flatMap(([x, y]) => [P(x, y, .33), P(x, y, -.33)]);
+    const pr = { x0: Math.min(...pc.map(p => p.x)), x1: Math.max(...pc.map(p => p.x)), y0: Math.min(...pc.map(p => p.y)), y1: Math.max(...pc.map(p => p.y)) };
+    for (const [i, c] of vBlood.chairs.entries()) {
+      const seat = P(c.x, .47, c.z), top = P(c.x, 1.45, c.z); if (seat.z > 1 || seat.z < -1) continue;
+      const half = Math.abs(P(c.x + .3, .47, c.z).x - seat.x) + 6;
+      const over = mouse.on && v.st.dark < .5 && mouse.x > seat.x - half && mouse.x < seat.x + half && mouse.y > top.y - 10 && mouse.y < seat.y + half * .9;
+      if (over && !c.was && c.t0 < 0) { c.t0 = t; pour(3.8); }
+      c.was = over;
+      if (c.t0 < 0) continue;
+      const a = t - c.t0, pxm = Math.abs(P(c.x + .1, .47, c.z).x - seat.x) * 10;   // pixels per metre at the chair
+      g.save(); g.globalAlpha = fade;
+      if (i === 3) { g.beginPath(); g.rect(0, 0, W, H); g.rect(pr.x0, pr.y0, pr.x1 - pr.x0, pr.y1 - pr.y0); g.clip('evenodd'); }
+      // the pool on the floor round its feet, growing while it pours, staying after
+      if (a > .5) c.pool = Math.min(1, c.pool + dt / 3.2);
+      if (c.pool > 0) {
+        g.beginPath();
+        for (let k = 0; k <= 72; k++) { const an = k / 72 * Math.PI * 2, L = c.lobes, lob = .85 + .18 * Math.sin(an * 3 + L[0] * 6) + .1 * Math.sin(an * 5 + L[1] * 6) + .06 * Math.sin(an * 9 + L[2] * 6), r = (.12 + .5 * c.pool) * lob;
+          const p = P(c.x + Math.cos(an) * r, .004, c.z + Math.sin(an) * r * .9 + .08); k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }
+        g.closePath(); g.globalCompositeOperation = 'multiply'; const pc0 = P(c.x, .004, c.z + .08), gr = g.createRadialGradient(pc0.x, pc0.y - pxm * .05, 0, pc0.x, pc0.y, pxm * .6);
+        gr.addColorStop(0, 'rgb(105,8,10)'); gr.addColorStop(.7, 'rgb(78,4,6)'); gr.addColorStop(1, 'rgb(62,3,5)'); g.fillStyle = gr; g.fill(); g.globalCompositeOperation = 'source-over';
+        g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(120,40,40,.08)'; g.beginPath(); g.ellipse(pc0.x - pxm * .08, pc0.y - pxm * .03, pxm * .12 * c.pool, pxm * .03 * c.pool, 0, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
+      }
+      // the seat soaked dark red, running over its front edge
+      { const k = Math.min(1, Math.max(0, (a - .35) / .6)); if (k > 0) {
+        const q = [P(c.x - .22, .474, c.z - .2), P(c.x + .22, .474, c.z - .2), P(c.x + .22, .474, c.z + .22), P(c.x - .22, .474, c.z + .22)];
+        g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgba(96,5,8,${.92 * k})`; g.beginPath(); q.forEach((p, j) => j ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.fill(); g.globalCompositeOperation = 'source-over';
+        // a few runs over the seat's front edge, each its own length and width, thinning as they go
+        for (let d = 0; d < 4; d++) { const h1 = fxHash(i * 7 + d), fx = -.19 + .38 * h1, len = (.12 + .34 * fxHash(i * 3 + d * 5)) * Math.min(1, Math.max(0, a - .6 - d * .2) / 1.4);
+          if (len <= 0) continue; const p0 = P(c.x + fx, .47, c.z + .22), p1 = P(c.x + fx + .01 * (h1 - .5), .47 - len, c.z + .22), w0 = Math.max(.8, pxm * (.006 + .01 * fxHash(d + i)));
+          const dg = g.createLinearGradient(p0.x, p0.y, p1.x, p1.y); dg.addColorStop(0, `rgba(75,3,6,${.85 * k})`); dg.addColorStop(1, `rgba(75,3,6,${.25 * k})`);
+          g.strokeStyle = dg; g.lineWidth = w0; g.lineCap = 'round'; g.beginPath(); g.moveTo(p0.x, p0.y); g.quadraticCurveTo(p0.x + w0, (p0.y + p1.y) / 2, p1.x, p1.y); g.stroke();
+          g.fillStyle = `rgba(75,3,6,${.7 * k})`; g.beginPath(); g.arc(p1.x, p1.y, w0 * .9, 0, 7); g.fill(); } } }
+      // the stream: from up in the dark onto the seat; its head falling first, its tail falling last
+      const T = 3.6, headY = 5 - Math.min(1, a / .55) ** 2 * (5 - .47), tailY = a < T ? 5 : 5 - Math.min(1, (a - T) / .5) ** 2 * (5 - .47);
+      if (tailY > .48) {
+        const s0 = P(c.x, Math.min(5, tailY), c.z), s1 = P(c.x, Math.max(.47, headY), c.z), w = Math.max(2, pxm * .055);
+        g.fillStyle = 'rgba(78,4,7,.96)'; g.beginPath();
+        const N = 24; for (let k = 0; k <= N; k++) { const u = k / N, y = s0.y + (s1.y - s0.y) * u, xc = s0.x + (s1.x - s0.x) * u, wob = Math.sin(u * 30 - t * 24 + i) * w * .12; g.lineTo(xc - w * (.8 + .3 * u) + wob, y); }
+        for (let k = N; k >= 0; k--) { const u = k / N, y = s0.y + (s1.y - s0.y) * u, xc = s0.x + (s1.x - s0.x) * u, wob = Math.sin(u * 30 - t * 24 + i + 1.3) * w * .12; g.lineTo(xc + w * (.8 + .3 * u) + wob, y); }
+        g.closePath(); g.fill();
+        // its wet shine: a lighter thread down the middle, wavering
+        g.strokeStyle = 'rgba(170,30,32,.55)'; g.lineWidth = Math.max(1, w * .35); g.beginPath();
+        for (let k = 0; k <= N; k++) { const u = k / N, y = s0.y + (s1.y - s0.y) * u, xc = s0.x + (s1.x - s0.x) * u + Math.sin(u * 26 - t * 30 + i) * w * .15 - w * .15; k ? g.lineTo(xc, y) : g.moveTo(xc, y); }
+        g.stroke();
+        // the splash off the seat while it lands
+        if (headY <= .48 && a < T + .3) for (let k = 0; k < 2; k++) { const an = Math.random() * Math.PI * 2, sp = .4 + Math.random() * 1.2;
+          c.drops.push({ x: c.x, y: .5, z: c.z, vx: Math.cos(an) * sp, vy: .6 + Math.random() * 1.4, vz: Math.sin(an) * sp, s: .004 + Math.random() * .008 }); }
+      }
+      // the drops: thrown off the seat, falling to the floor, joining the pool
+      for (let k = c.drops.length - 1; k >= 0; k--) { const d = c.drops[k]; d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+        if (d.y <= .004) { c.drops.splice(k, 1); continue; }
+        const p = P(d.x, d.y, d.z); g.fillStyle = 'rgba(110,8,10,.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(.8, pxm * d.s), 0, 7); g.fill(); }
+      if (c.drops.length > 400) c.drops.splice(0, c.drops.length - 400);
+      g.restore();
+    }
+  };
   async function vaultScene() {
     const v = await loadVault(); if (!v) return;
     mark('vault');
@@ -1946,9 +2026,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     v.st.cue = 1; S.nearR = Math.max(44, Math.min(W, H) * .065);
     await observe();
     v.st.cue = 0; S.nearR = 0;
+    play('bookOpen');
     await tweenOn(v.st, 'notes', 1, 1800);
-    await wait(7500);
-    await tweenOn(v.st, 'notesOut', 1, 1400);
+    // (the owner) held open until the ping at its corner is rested on; then back down to his lap
+    await closeBook({ corner: () => v.notesCorner() });
+    play('bookShut', { gain: .6 });
+    await tweenOn(v.st, 'notes', 0, 1400);
     v.st.cue = 2;
     tweenOn(v.st, 'red', 1, 2500);
     S.holdS = 6; S.dreadOn = true;
@@ -2087,6 +2170,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     tweenOn(lab.st, 'trip', 1, 3000, k => k);
     await tweenOn(lab.st, 'dive', 1, 4200, k => k * k * (3 - 2 * k));
     inStone = true;
+    // (the owner: "have the yellowish circle ping happen more in the stone when you zoom into it") inside, it pings on the beats
+    S.endPing = 1; await onBeat(); await onBeat(); await onBeat(); S.endPing = 0;
     // the thump: everything goes black but the point in the middle, beating
     await onBeat();
     await tweenOn(S, 'endBlack', 1, 700, k => k);

@@ -167,6 +167,7 @@ export function createVault(canvas, { onEvent } = {}) {
         }
         // his notes: up from his lap to fill the screen, the page lit warm, then fading away
         if (notesA > 0.0) { vec2 u = (vUv - notesRect.xy) / (notesRect.zw - notesRect.xy);
+          col *= 1.0 - .6 * notesA;   // the room dims round the open notes
           if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) { vec3 n = texture2D(notesTex, u).rgb;
             vec2 e = min(u, 1.0 - u); float edge = smoothstep(0.0, .015, min(e.x, e.y));
             n *= .78 + .22 * smoothstep(.9, .2, length(u - .5));   // a little falloff at the page's corners
@@ -246,8 +247,10 @@ export function createVault(canvas, { onEvent } = {}) {
     // the notes: from the notebook's place on the screen up to fill it (a little past, for the page's own margins)
     if (st.notes > 0 || st.notesOut > 0) notesLoad();
     const a = ease(st.notes), x0 = np.x / W, y0 = 1 - np.y / H, s0 = .02;
-    const aspP = 16 / 9, aspS = W / H, fw = aspS > aspP ? 1.04 : 1.04 * aspP / aspS, fh = aspS > aspP ? 1.04 * aspS / aspP : 1.04;
-    const hw = (s0 + (fw / 2 - s0) * a), hh = (s0 * aspS / aspP + (fh / 2 - s0 * aspS / aspP) * a), mx = x0 + (.5 - x0) * a, my = y0 + (.5 - y0) * a;
+    // (the owner: "the book i pickup from the skeletop should open the same as the ones on the shelf not full screen") up to
+    // 80% of the screen's height, the room dim round it, as the books on the shelf come
+    const aspP = 16 / 9, aspS = W / H; let th = .4, tw = th * aspP / aspS; if (tw > .47) { tw = .47; th = tw * aspS / aspP; }
+    const hw = (s0 + (tw - s0) * a), hh = (s0 * aspS / aspP + (th - s0 * aspS / aspP) * a), mx = x0 + (.5 - x0) * a, my = y0 + (.5 - y0) * a;
     lensU.notesRect.value.set(mx - hw, my - hh, mx + hw, my + hh);
     lensU.notesA.value = notesTex ? Math.min(1, st.notes * 3) * (1 - ease(st.notesOut)) : 0;
     lensU.dread.value = st.dread * (1 - st.dark); lensU.beat.value = st.pulse; lensU.dark.value = st.dark; lensU.amount.value = ease(st.settle);
@@ -265,6 +268,8 @@ export function createVault(canvas, { onEvent } = {}) {
     for (const t of [paintU.base.value, paintU.red.value, notesTex]) if (t) t.dispose();
     depthRT.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, ready, render, setPointer, dispose, beatRate, ringRate, notes: () => screenOf('notes_spot'), stone: () => screenOf('stone'),
+  // the open notes' bottom-right corner, a little in (fractions of the screen, y down), for the page's close ping
+  const notesCorner = () => { const r = lensU.notesRect.value; return { fx: r.z - (r.z - r.x) * .05, fy: 1 - (r.y + (r.w - r.y) * .07) }; };
+  return { worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), notesCorner, st, ready, render, setPointer, dispose, beatRate, ringRate, notes: () => screenOf('notes_spot'), stone: () => screenOf('stone'),
     loadNotes: notesLoad, camera, renderer, scene, marks, cams: () => cams };
 }

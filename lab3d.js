@@ -810,7 +810,7 @@ export function createLab(canvas, opts = {}) {
         // rate of growth (the distance falls by the same share each moment); the window slides to put the stone mid-screen
         if (!dive.at) {
           // aimed at the middle of the stone itself (its group's origin is at its foot)
-          const bb = new THREE.Box3().setFromObject(stone); dive.at = bb.getCenter(new THREE.Vector3()).add(PAINTED_STONE_OFS); dive.h = Math.max(.02, bb.max.y - bb.min.y);
+          const bb = new THREE.Box3().setFromObject(stone); dive.at = bb.getCenter(new THREE.Vector3()); if (!endAim) dive.at.add(PAINTED_STONE_OFS); dive.h = Math.max(.02, bb.max.y - bb.min.y);
           dive.d0 = ka.cam.position.distanceTo(dive.at);
           dive.ndc = dive.at.clone().applyMatrix4(ka.cam.matrixWorldInverse).applyMatrix4(ka.cam.projectionMatrix);
         }
@@ -1022,7 +1022,10 @@ export function createLab(canvas, opts = {}) {
     projectionMatrix: camera.projectionMatrix.toArray(), matrixWorld: camera.matrixWorld.toArray(), width: W, height: H });
   // the end: the stone hung up in the air over the shut box (the end render has the box shut), and the move in and out
   // aimed at it there; the visions' clock started again so the room shows under them as the view comes out
-  const hangStone = dy => { if (!hangStone.done) { stoneHang.y += dy; hangStone.done = true; } dive.at = null; };
+  // (the owner: "why dont you move the stone to where the zoom is happening") the stone is put there at once, before the
+  // move's aim is taken from it, and the aim is the stone itself (the end render has no painted stone to match)
+  let endAim = false;
+  const hangStone = dy => { if (!hangStone.done) { stoneHang.y += dy; hangStone.done = true; } endAim = true; if (stone) { stone.position.copy(stoneHang); stone.updateMatrixWorld(true); } dive.at = null; };
   const resetTrip = () => { tripTime = 0; };
   return { setEnd, setLaptop, hangStone, resetTrip, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
     is3d: true, get box() { return box; }, camera, scene, boxRT, setOpenAngle: a => { OPEN_ANGLE = a; if (Object.values(keys).some(k => k.liveBox)) bakeBoxUv(); } };
