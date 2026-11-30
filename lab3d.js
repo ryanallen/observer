@@ -1020,6 +1020,10 @@ export function createLab(canvas, opts = {}) {
   const cameraJSON = () => ({ position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov, aspect: camera.aspect, near: camera.near, far: camera.far,
     view: camera.view && camera.view.enabled ? { fullWidth: camera.view.fullWidth, fullHeight: camera.view.fullHeight, offsetX: camera.view.offsetX, offsetY: camera.view.offsetY, width: camera.view.width, height: camera.view.height } : null,
     projectionMatrix: camera.projectionMatrix.toArray(), matrixWorld: camera.matrixWorld.toArray(), width: W, height: H });
-  return { setEnd, setLaptop, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
+  // the end: the stone hung up in the air over the shut box (the end render has the box shut), and the move in and out
+  // aimed at it there; the visions' clock started again so the room shows under them as the view comes out
+  const hangStone = dy => { if (!hangStone.done) { stoneHang.y += dy; hangStone.done = true; } dive.at = null; };
+  const resetTrip = () => { tripTime = 0; };
+  return { setEnd, setLaptop, hangStone, resetTrip, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
     is3d: true, get box() { return box; }, camera, scene, boxRT, setOpenAngle: a => { OPEN_ANGLE = a; if (Object.values(keys).some(k => k.liveBox)) bakeBoxUv(); } };
 }
