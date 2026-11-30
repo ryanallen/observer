@@ -192,12 +192,15 @@ export function createCipher(canvas, opts = {}) {
     items.push({ kind: 'path', t0: S.towers[0], t1: S.towers[1], segs: towerPic.segs, len: pathLen(towerPic.segs) });
     // the Haunter: its silhouette (white in the mask) as ink, the part above the pillar, its eye where the render has it
     if (mk_) {
-      const W2 = mk_.width, H2 = mk_.height, cut = Math.round(H2 * .74);
+      const W2 = mk_.width, H2 = mk_.height, cut = Math.round(H2 * .9);
       const c = mk(W2, cut), g = c.getContext('2d'); g.drawImage(mk_, 0, 0);
       const md = g.getImageData(0, 0, W2, cut);
       let x0 = W2, x1 = 0, y0 = cut, y1 = 0;
       for (let y = 0; y < cut; y++) for (let x = 0; x < W2; x++) {
-        const j = (y * W2 + x) * 4, a = md.data[j] * cl((cut - y) / (H2 * .08));        // its foot dissolving into the page
+        // (the owner: "why the fuck is the bottom of it faded out cut off") the whole figure down to where it stands, and below
+        // that it runs off in drips of ink of every length, never a straight edge
+        const drip = H2 * (.015 + .07 * Math.abs(Math.sin(x * .021 + 1.3) * Math.sin(x * .0077))), foot = H2 * .8;
+        const j = (y * W2 + x) * 4, a = md.data[j] * cl((foot + drip - y) / (H2 * .006));
         md.data[j] = 14; md.data[j + 1] = 8; md.data[j + 2] = 6; md.data[j + 3] = a;
         if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       }
