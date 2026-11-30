@@ -821,9 +821,14 @@ export function createLab(canvas, opts = {}) {
         camera.position.copy(dive.at).addScaledVector(dir, -d);
         camera.near = Math.min(ka.cj.near, d * .25); camera.far = d + 30;
         const c = THREE.MathUtils.smoothstep(k, 0, .55);
-        framedP = frameKey(ka, view.x, -view.y, { cx: w.cx + (dive.ndc.x - w.cx) * c, cy: w.cy + (dive.ndc.y - w.cy) * c, hx: w.hx, hy: w.hy, mx: w.mx, my: w.my });
+        // (the owner: "the stone isnt even centered") the pointer's drift fades out going in, so the stone is dead centre
+        framedP = frameKey(ka, view.x * (1 - c), -view.y * (1 - c), { cx: w.cx + (dive.ndc.x - w.cx) * c, cy: w.cy + (dive.ndc.y - w.cy) * c, hx: w.hx, hy: w.hy, mx: w.mx, my: w.my });
         // the painting's lens has its own near and far baked in; this close they are the camera's
         const e = framedP.elements, n = camera.near, f = camera.far; e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
+        // and measured: where the stone itself lands this frame through that lens, the view moved by exactly that much, so
+        // it sits dead centre however the window, the pointer or the painting's offsets would have put it
+        { camera.updateMatrixWorld(); const qn = dive.at.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(framedP), cc = THREE.MathUtils.smoothstep(k, .05, .45);
+          if (Number.isFinite(qn.x) && Number.isFinite(qn.y)) { e[8] += qn.x * cc; e[9] += qn.y * cc; } }
       }
     }
     camera.updateProjectionMatrix();
@@ -855,7 +860,7 @@ export function createLab(canvas, opts = {}) {
       // on the move in the paintings are laid whole (the box grows as one image), and their own stone hangs a few cm off
       // the live one's place (measured on the open painting: 3 cm left, 3 cm back, 1 cm up): the live stone eases onto it
       // in the first moments of the move and covers it, so there is one stone, never two side by side
-      if (st.dive > 0) stone.position.addScaledVector(PAINTED_STONE_OFS, THREE.MathUtils.smoothstep(st.dive, 0, .08));
+      if (st.dive > 0 && !endAim) stone.position.addScaledVector(PAINTED_STONE_OFS, THREE.MathUtils.smoothstep(st.dive, 0, .08));   // (at the end the stone is where the aim is, nothing added)
       stoneLight.position.copy(stone.position);
       if (nodes.laser_exit) {
         const a = nodes.laser_exit.getWorldPosition(new THREE.Vector3()), b = stone.position, d = b.clone().sub(a), len = d.length();
