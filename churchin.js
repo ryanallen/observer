@@ -133,7 +133,11 @@ export function createChurchIn(canvas, { onEvent } = {}) {
   const tex = (u, srgb = false) => new THREE.TextureLoader().loadAsync(keyed(u)).then(t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; if (srgb) t.colorSpace = THREE.NoColorSpace; return t; });
   const owned = [];   // textures and geometries freed on dispose
   // the pages (Codex's) are loaded after the room, never holding up the first frame
-  const pagesLoad = () => Promise.all([tex(BASE + 'necro_spread.webp'), tex(BASE + 'necro_spread2.webp'), tex(BASE + 'cipher_spread.webp'), tex(BASE + 'cipher_glyphs.webp')]).catch(() => [null, null, null, null]);
+  // (the owner: "make sure all the different books you can open on that shelf have diff images") each tome its own spread:
+  // the Necronomicon, the Book of Eibon, Unaussprechlichen Kulten, Cultes des Goules
+  const opt = u => tex(u).catch(() => null);
+  const pagesLoad = () => Promise.all([opt(BASE + 'necro_spread.webp'), opt(BASE + 'necro_spread2.webp'), opt(BASE + 'cipher_spread.webp'), opt(BASE + 'cipher_glyphs.webp'),
+    opt(BASE + 'tome_unaussprechlichen.webp'), opt(BASE + 'tome_goules.webp')]);
 
   const ready = Promise.all([loader.loadAsync(keyed(BASE + 'churchin.glb')), json(BASE + 'nave_camera.json'), json(BASE + 'vestry_camera.json'),
     tex(BASE + 'nave_render.webp'), tex(BASE + 'vestry_render.webp'), tex(BASE + 'vestry_open_render.webp').catch(() => null)]).then(([g, nj, vj, np, vp, op]) => {
@@ -190,7 +194,8 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       const key = new THREE.DirectionalLight(0xffc896, 2.6); key.position.set(-26, 6, -3); key.target.position.copy(cipher ? cipher.c : new THREE.Vector3());
       scene.add(key, key.target, new THREE.HemisphereLight(0x8a7a6a, 0x1a1210, .9));
     }).catch(() => {});
-    pagesLoad().then(([n1, n2, cs, gl]) => { lensU.tome1.value = n1; lensU.tome2.value = n2; lensU.cipherPage.value = cs; lensU.glyphs.value = gl; owned.push(n1, n2, cs, gl); });
+    pagesLoad().then(([n1, n2, cs, gl, n3, n4]) => { lensU.tome1.value = n1; lensU.tome2.value = n2; lensU.tome3.value = n3 || n1; lensU.tome4.value = n4 || n2; lensU.cipherPage.value = cs; lensU.glyphs.value = gl;
+      owned.push(...[n1, n2, cs, gl, n3, n4].filter(Boolean)); });
     resize();
   });
 
@@ -198,13 +203,13 @@ export function createChurchIn(canvas, { onEvent } = {}) {
   const rt = new THREE.WebGLRenderTarget(1, 1); rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
   const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(1, 1) }, blurPx: { value: 10 }, fzTex: { value: null }, dof: { value: .6 },
     time: { value: 0 }, reveal: { value: 0 }, ...lensUniforms(),
-    tome1: { value: null }, tome2: { value: null }, cipherPage: { value: null }, glyphs: { value: null },
+    tome1: { value: null }, tome2: { value: null }, tome3: { value: null }, tome4: { value: null }, cipherPage: { value: null }, glyphs: { value: null },
     pageK: { value: 0 }, pageOpen: { value: 0 }, pageRect: { value: new THREE.Vector4(.5, .5, 0, 0) }, pageWhich: { value: 0 }, pageTrip: { value: 0 },
     cue: { value: 0 }, cuePx: { value: new THREE.Vector3() }, descend: { value: 0 }, down: { value: 0 } };
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tColor, tDepth, fzTex, tome1, tome2, cipherPage, glyphs; uniform vec2 res; uniform float blurPx, dof, time, reveal, pageK, pageOpen, pageWhich, pageTrip, cue, descend, down;
+      uniform sampler2D tColor, tDepth, fzTex, tome1, tome2, tome3, tome4, cipherPage, glyphs; uniform vec2 res; uniform float blurPx, dof, time, reveal, pageK, pageOpen, pageWhich, pageTrip, cue, descend, down;
       uniform vec4 pageRect; uniform vec3 cuePx; varying vec2 vUv;
       float hF(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float nF(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hF(i), hF(i + vec2(1, 0)), f.x), mix(hF(i + vec2(0, 1)), hF(i + vec2(1, 1)), f.x), f.y); }
@@ -233,7 +238,8 @@ export function createChurchIn(canvas, { onEvent } = {}) {
           float wob = pageTrip * (.012 * sin(q.y * 18.0 + time * 3.1) + .008 * sin(q.y * 41.0 - time * 5.3));
           vec2 tq = vec2(qx + wob, q.y + pageTrip * .01 * sin(q.x * 23.0 + time * 2.3));
           float inside = step(0.0, q.y) * step(q.y, 1.0) * step(sp, open);
-          vec3 pg = pageWhich < .5 ? texture2D(tome1, tq).rgb : pageWhich < 1.5 ? texture2D(tome2, tq).rgb : texture2D(cipherPage, tq).rgb;
+          vec3 pg = pageWhich < .5 ? texture2D(tome1, tq).rgb : pageWhich < 1.5 ? texture2D(tome2, tq).rgb : pageWhich < 2.5 ? texture2D(cipherPage, tq).rgb
+            : pageWhich < 3.5 ? texture2D(tome3, tq).rgb : texture2D(tome4, tq).rgb;
           if (pageWhich > 1.5 && pageTrip > 0.0) {
             // the cipher alive: glyphs of the invented script swim up out of the page and change, red-black, breathing
             vec2 cell = floor(tq * vec2(14.0, 9.0)), f = fract(tq * vec2(14.0, 9.0));
@@ -423,7 +429,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
         const tPrev = t.t; t.t += dt / TOME_DUR; const a = Math.min(1, t.t);
         if (tPrev < .78 && t.t >= .78) emit('tomeShut', t.i);
         const up = ss(a, 0, .2) * (1 - ss(a, .82, 1));
-        k = up; open = ss(a, .1, .3) * (1 - ss(a, .7, .86)); trip = ss(a, .25, .4) * (1 - ss(a, .65, .78)); which = t.i % 2;
+        k = up; open = ss(a, .1, .3) * (1 - ss(a, .7, .86)); trip = ss(a, .25, .4) * (1 - ss(a, .65, .78)); which = [0, 1, 3, 4][t.i] ?? 0;   // 2 is the cipher's
         const asp = W / H, h = .88 * up + .02, w = Math.min(.95, h * 1.6 / asp);
         const cxN = c.x / W, cyN = 1 - c.y / H;
         rect = [cxN + (.5 - cxN) * up, cyN + (.5 - cyN) * up, w, h];
