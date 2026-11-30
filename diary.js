@@ -114,5 +114,13 @@ export function createDiary(canvas, { bookImg, pages, doodles = [] } = {}) {
   };
   const setPointer = (x, y) => { look.x = x; look.y = y; };
   const dispose = () => { for (const c of pageCv) { c.width = c.height = 0; } };
-  return { st, render, setPointer, dispose };
+  // the right page's bottom-right corner, a little in from the edge (fractions of the screen)
+  const corner = () => {
+    const W = canvas.width, H = canvas.height, iw = bookImg ? bookImg.width : 1600, ih = bookImg ? bookImg.height : 900;
+    const k = Math.max(W / iw, H / ih) * 1.05, ox = W / 2 - view.x * W * .02 - iw * k / 2, oy = H / 2 - view.y * H * .02 - ih * k / 2;
+    const q = P[1], c = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
+    const f = [q[2][0] + (c[0] - q[2][0]) * .14, q[2][1] + (c[1] - q[2][1]) * .12];
+    return { fx: Math.max(.03, Math.min(.97, (ox + f[0] * iw * k) / W)), fy: Math.max(.03, Math.min(.97, (oy + f[1] * ih * k) / H)) };
+  };
+  return { st, render, setPointer, dispose, corner };
 }

@@ -417,5 +417,6 @@ export function createCipher(canvas, opts = {}) {
     glyphSprites = []; PART = [];
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
   };
-  return { st, render, setPointer, dispose, ready };
+  const corner = () => { fit(); const R = rect(); return { fx: (R.x0 + R.rw * .94) / W, fy: (R.y0 + R.rh * .9) / H }; };
+  return { st, render, setPointer, dispose, ready, corner };
 }
