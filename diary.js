@@ -45,6 +45,19 @@ export function createDiary(canvas, { bookImg, pages, doodles = [] } = {}) {
   const P = pages || [[[.17, .12], [.49, .1], [.5, .92], [.18, .95]], [[.51, .1], [.83, .12], [.82, .95], [.5, .92]]];
   // the text and doodles drawn once onto a page-shaped canvas each (in the page's own flat space), then laid on the
   // page in perspective (two triangles), revealed by st.t
+  // (the owner: "the sketces in the journel need blended better fuck your white bg on them") each doodle made pencil
+  // only: its paper (however light) goes clear, its marks kept as graphite by how dark they are, so the diary's own paper
+  // shows round and through them
+  doodles = doodles.map(im => {
+    if (!im || !im.width) return im;
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data, L = new Float32Array(p.length / 4);
+    for (let i = 0; i < L.length; i++) L[i] = (p[i * 4] * .3 + p[i * 4 + 1] * .59 + p[i * 4 + 2] * .11) * p[i * 4 + 3] / 255 + 255 * (1 - p[i * 4 + 3] / 255);
+    const hist = new Uint32Array(256); for (const v of L) hist[Math.min(255, v | 0)]++;
+    let acc = 0, white = 255; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > L.length * .35) { white = v; break; } }   // the paper: the light most of it is
+    for (let i = 0; i < L.length; i++) { const a = Math.max(0, Math.min(1, (white - 8 - L[i]) / (white * .6))); p[i * 4] = 46; p[i * 4 + 1] = 40; p[i * 4 + 2] = 36; p[i * 4 + 3] = Math.round(255 * Math.pow(a, .85)); }
+    x.putImageData(d, 0, 0); return c;
+  });
   const PW = 900, PH = 1300;
   const pageCv = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = PW; c.height = PH; return c; });
   const font = '"Cormorant", Georgia, serif';
@@ -75,7 +88,7 @@ export function createDiary(canvas, { bookImg, pages, doodles = [] } = {}) {
     SPOTS.forEach(([pg, dx, dy, ds], i) => {
       const im = doodles[i]; if (pg !== side || !im || !im.width) return;
       const a = ease((st.t - (.25 + .2 * i)) / .2); if (a <= 0) return;
-      x.save(); x.globalAlpha = a * .9; x.globalCompositeOperation = 'multiply';
+      x.save(); x.globalAlpha = a * .85;
       const k = ds / Math.max(im.width, im.height); x.drawImage(im, dx - im.width * k / 2, dy - im.height * k / 2, im.width * k, im.height * k);
       x.restore();
     });
