@@ -166,16 +166,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', lab2: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b146')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b147')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b146')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b146', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b147')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b147', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b146')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b147')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -360,6 +360,26 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), gn = ac.createGain();
     lp.type = 'lowpass'; lp.frequency.setValueAtTime(5200 * near + 600, t0); lp.frequency.exponentialRampToValueAtTime(260, t0 + 1.4);
     gn.gain.value = .9; src.buffer = b; src.connect(lp).connect(gn).connect(bus.sfx); src.start(t0);
+  };
+  // the houses' small sounds, all far off and quiet: a rocket's whistle climbing; its burst (a crack, then crackle); the
+  // sweep's pop out of the chimney; the soot's soft whoosh (high and airy, never a thump)
+  const noiseBuf = (sec, shape) => { const n = Math.round(ac.sampleRate * sec), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * shape(i / ac.sampleRate); return b; };
+  const houseSound = k => {
+    if (!ac || !soundOn || !bus) return;
+    const t0 = ac.currentTime + .005, out = ac.createGain(); out.connect(bus.sfx);
+    if (k === 'rocket') { out.gain.value = .07; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(900, t0); o.frequency.exponentialRampToValueAtTime(2600, t0 + .55);
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + .05); g.gain.linearRampToValueAtTime(0, t0 + .6);
+      o.connect(g).connect(out); o.start(t0); o.stop(t0 + .65); }
+    else if (k === 'burst') { out.gain.value = .22; const src = ac.createBufferSource(), f = ac.createBiquadFilter();
+      src.buffer = noiseBuf(1.3, s => (s < .03 ? 1 : 0) + (Math.random() < .004 ? 1.2 : 0) * Math.exp(-s * 2.2));
+      f.type = 'highpass'; f.frequency.value = 1400; src.connect(f).connect(out); src.start(t0); }
+    else if (k === 'pop') { out.gain.value = .12; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle';
+      o.frequency.setValueAtTime(1400, t0); o.frequency.exponentialRampToValueAtTime(500, t0 + .06);
+      g.gain.setValueAtTime(1, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + .09); o.connect(g).connect(out); o.start(t0); o.stop(t0 + .1); }
+    else if (k === 'poof') { out.gain.value = .14; const src = ac.createBufferSource(), f = ac.createBiquadFilter();
+      src.buffer = noiseBuf(.7, s => Math.min(1, s / .02) * Math.exp(-s * 5)); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = .6;
+      src.connect(f).connect(out); src.start(t0); }
   };
   // the snap of the way in into the point: a small, clear ting, a struck bell's few partials ringing off
   const ting = () => {
@@ -1507,7 +1527,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b146')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b147')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1532,7 +1552,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b146';
+  const KEY = () => q0.get('v') || 'b147';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();

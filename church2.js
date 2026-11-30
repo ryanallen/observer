@@ -61,8 +61,11 @@ const PIECES = [
 ];
 
 // where they are, as pixels of the 2560 x 1440 painting (found in the room by a ray from its camera)
-const SPOT_PX = { chimney: [1410, 302], window: [1594, 521] };
+// (the owner: "one of the houses have smoke come out of the chimney when i mouse over. make another shoot fireworks. have
+// another have a chimney sweep pop out and explode into dust") three chimney tops in the block beside the churchyard
+const SPOT_PX = { chimney: [1829, 930], window: [1594, 521], fire: [2162, 806], sweep: [1940, 760] };
 const FLOCK = 26;
+const FW_AT = [0, .16, .3], FW_UP = .12;   // the rockets' launches and their climbs, as shares of the fireworks' run
 
 export function createChurch(canvas, { onEvent } = {}) {
   const mobile = matchMedia('(pointer: coarse)').matches;
@@ -132,7 +135,8 @@ export function createChurch(canvas, { onEvent } = {}) {
 
   let cams = null; const marks = {};
   // the spots' state: t from 0 to 1 while one plays, -1 at rest; was: the pointer on it last frame
-  const spots = { flock: { t: -1, was: false, dur: 8 }, puff: { t: -1, was: false, dur: 3.2 }, light: { t: -1, was: false, dur: 3.4 } };
+  const spots = { flock: { t: -1, was: false, dur: 8 }, puff: { t: -1, was: false, dur: 4.6 }, light: { t: -1, was: false, dur: 3.4 },
+    fire: { t: -1, was: false, dur: 5.2 }, sweep: { t: -1, was: false, dur: 3.4 } };
   const birdSeed = Array.from({ length: FLOCK }, (_, i) => ({ a: i / FLOCK * 6.283 + Math.sin(i * 7.1), r: .75 + .5 * ((i * 37) % 11) / 11, h: ((i * 53) % 13) / 13, f: 7 + (i % 5), d: ((i * 17) % 9) / 9 * .08 }));
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   // every asset carries the build's key (this module's own ?v=), so a browser never mixes stale files with new ones
@@ -195,7 +199,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     const ray = new THREE.Raycaster();
     for (const [k, [x, y]] of Object.entries(SPOT_PX)) {
       ray.setFromCamera(new THREE.Vector2(x / wj.width * 2 - 1, 1 - y / wj.height * 2), dc);
-      const hit = ray.intersectObject(mesh, false)[0]; spots[k] = hit ? hit.point : null;
+      const hit = ray.intersectObject(mesh, false)[0]; spots[k === 'fire' || k === 'sweep' ? k + 'At' : k] = hit ? hit.point : null;
     }
     // the close paintings and what their cameras saw
     const lay = (j, tx, U, RT) => {
@@ -340,11 +344,13 @@ export function createChurch(canvas, { onEvent } = {}) {
   const lensU = { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(1, 1) },
     near: { value: 1 }, far: { value: 600 }, focusUv: { value: new THREE.Vector2(.5, .5) }, band: { value: 1 }, blurPx: { value: 10 }, macro: { value: 0 }, fzTex: { value: null }, dof: { value: .2 }, ...lensUniforms(),
     cuePx: { value: new THREE.Vector3() }, throb: { value: 0 }, dark: { value: 0 }, amount: { value: 1 }, dash: { value: 0 }, streak: { value: new THREE.Vector2() }, rush: { value: 0 }, rushC: { value: new THREE.Vector2(.5, .5) },
-    birds: { value: Array.from({ length: FLOCK }, () => new THREE.Vector4()) }, puff: { value: new THREE.Vector4() }, puff2: { value: new THREE.Vector4() }, puffT: { value: new THREE.Vector2() }, lamp: { value: new THREE.Vector4() }, curtain: { value: -1 } };
+    birds: { value: Array.from({ length: FLOCK }, () => new THREE.Vector4()) }, puff: { value: new THREE.Vector4() }, puff2: { value: new THREE.Vector4() }, puffT: { value: new THREE.Vector2() }, lamp: { value: new THREE.Vector4() }, curtain: { value: -1 },
+    fw: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1)) }, fwS: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, sweep: { value: new THREE.Vector4(0, 0, 0, -1) } };
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: lensU, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `#include <packing>
-      uniform sampler2D tColor, tDepth, fzTex; uniform vec2 res, focusUv; uniform vec3 cuePx; uniform float dof, near, far, band, blurPx, macro, throb, dark, amount, dash, rush; uniform vec2 streak, rushC; uniform vec4 birds[${FLOCK}]; uniform vec4 puff, puff2, lamp; uniform vec2 puffT; uniform float curtain; varying vec2 vUv;
+      uniform sampler2D tColor, tDepth, fzTex; uniform vec2 res, focusUv; uniform vec3 cuePx; uniform float dof, near, far, band, blurPx, macro, throb, dark, amount, dash, rush; uniform vec2 streak, rushC; uniform vec4 birds[${FLOCK}]; uniform vec4 puff, puff2, lamp; uniform vec2 puffT; uniform float curtain; uniform vec4 fw[3], fwS[3], sweep; varying vec2 vUv;
+      vec3 hsv(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
       float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float a = .5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnz(p); p = p * 2.1 + 3.7; a *= .5; } return s; }
@@ -383,6 +389,43 @@ export function createChurch(canvas, { onEvent } = {}) {
           float dens = smoothstep(.32 + .38 * age, .85, n * 1.25 * body + body * .35) * pf.w;
           vec3 smoke = mix(vec3(.36, .31, .28), vec3(.6, .45, .34), smoothstep(.2, -.6, q.x + q.y * .4));   // lit from the low sun on one side
           col = mix(col, smoke, clamp(dens, 0.0, .8)); } }
+        // the fireworks: each rocket a bright spark climbing with a fading trail, then a burst of coloured sparks spreading,
+        // falling a little and twinkling out
+        for (int i = 0; i < 3; i++) { vec4 f = fw[i]; if (f.w < 0.0) continue; vec4 fs = fwS[i];
+          if (f.w < 1.0) { float u = 1.0 - (1.0 - f.w) * (1.0 - f.w); vec2 at = mix(fs.xy, f.xy, u);
+            float d = length(pp - at), tr = seg(pp, mix(fs.xy, f.xy, max(0.0, u - .18)), at);
+            col += vec3(1.0, .82, .55) * (exp(-d * d / (f.z * f.z * .004)) * 1.6 + exp(-tr * tr / (f.z * f.z * .0006)) * .35); }
+          else { float age = f.w - 1.0, fade = pow(max(0.0, 1.0 - age / 1.4), 1.6);
+            for (int k = 0; k < 28; k++) { float fk = float(k), hk = h21(vec2(fk, float(i) * 7.0 + fs.z * 13.0));
+              float an = fk / 28.0 * 6.2831853 + hk * .4, sp = .65 + .35 * h21(vec2(fk * 1.7, float(i)));
+              float rr = f.z * sp * (1.0 - exp(-age * 3.8));
+              vec2 at = f.xy + vec2(cos(an), sin(an)) * rr + vec2(0.0, f.z * .35 * age * age);
+              vec2 back = f.xy + vec2(cos(an), sin(an)) * rr * .82 + vec2(0.0, f.z * .35 * max(0.0, age - .06) * max(0.0, age - .06));
+              float d = seg(pp, back, at), tw = .55 + .45 * sin(age * 40.0 + fk * 3.1);
+              vec3 c = mix(hsv(fs.z + hk * .08), vec3(1.0, .95, .85), .25);
+              col += c * fade * tw * (exp(-d * d / (f.z * f.z * .00035)) * 1.4); }
+            float fl = exp(-age * 9.0); col += vec3(1.0, .85, .6) * fl * exp(-dot(pp - f.xy, pp - f.xy) / (f.z * f.z * .05)) * .8; } }
+        // the chimney sweep: a small black figure, top hat and brush, popping up out of the chimney, waving the brush, then
+        // bursting into a cloud of soot that spreads, sinks and thins away
+        if (sweep.w >= 0.0) { float t = sweep.w, h = sweep.z; vec2 top = sweep.xy;
+          if (t < .55) { float rise = 1.0 - pow(1.0 - min(1.0, t / .18), 3.0), wob = t > .18 ? sin((t - .18) * 40.0) * .12 : 0.0;
+            vec2 q = (pp - top) / h; q.y += rise * 1.15; q.x -= wob * (-q.y) * .3;
+            float body = length(max(abs(q - vec2(0.0, -.35)) - vec2(.13, .32), 0.0)) - .04;
+            float head = length(q - vec2(0.0, -.82)) - .13;
+            float hat = length(max(abs(q - vec2(0.0, -1.03)) - vec2(.09, .1), 0.0)), brim = length(max(abs(q - vec2(0.0, -.94)) - vec2(.17, .015), 0.0));
+            vec2 hand = vec2(.2, -.55), tip = hand + vec2(.25 + wob, -.75);
+            float pole = seg(q, hand, tip) - .025, brush = length(q - tip) - .12 - .05 * sin(atan(q.y - tip.y, q.x - tip.x) * 9.0);
+            float arm = seg(q, vec2(.08, -.55), hand) - .04, d = min(min(min(body, head), min(hat, brim)), min(min(pole, brush), arm));
+            float ink = (1.0 - smoothstep(0.0, .05, d)) * step(pp.y, top.y);   // only above the chimney's lip
+            col = mix(col, vec3(.025, .022, .02), ink); }
+          if (t > .5) { float a = (t - .5) / .5; vec2 c0 = top - vec2(0.0, h * .9);
+            vec2 q = (pp - c0 - vec2(h * .6 * a, h * .4 * a * a)) / (h * (.5 + 2.6 * pow(a, .5)));
+            float n = fbm(q * 2.6 + vec2(a * 2.0, -a)), body = exp(-dot(q, q) * 1.5);
+            float dens = smoothstep(.25 + .45 * a, .9, n * 1.3 * body + body * .4) * (1.0 - a * a);
+            col = mix(col, mix(vec3(.34, .3, .27), vec3(.66, .56, .46), smoothstep(.3, -.5, q.x + q.y)), clamp(dens, 0.0, .9));   // dust, lit by the low sun
+            for (int k = 0; k < 18; k++) { float fk = float(k), an = fk / 18.0 * 6.2831853 + h21(vec2(fk, 3.0)), sp = .6 + .8 * h21(vec2(fk, 9.0));
+              vec2 at = c0 + vec2(cos(an), sin(an) * .7) * h * 2.4 * sp * (1.0 - exp(-a * 4.0)) + vec2(0.0, h * 1.4 * a * a);
+              float d = length(pp - at); col = mix(col, vec3(.5, .43, .36), (1.0 - smoothstep(h * .03, h * .07, d)) * (1.0 - a)); } } }
         // the crows: small dark birds, wings beating
         for (int i = 0; i < ${FLOCK}; i++) { vec4 b = birds[i]; if (b.z <= 0.0) continue;
           vec2 q = (pp - b.xy) / b.z; if (dot(q, q) > 4.0) continue;
@@ -537,10 +580,15 @@ export function createChurch(canvas, { onEvent } = {}) {
     const segD = (a, b) => { const ax = px - a.x, ay = py - a.y, bx = b.x - a.x, by = b.y - a.y, h = Math.max(0, Math.min(1, (ax * bx + ay * by) / (bx * bx + by * by))); return Math.hypot(ax - bx * h, ay - by * h); };
     const ch = spots.chimney && toScreen(spots.chimney), wn = spots.window && toScreen(spots.window);
     const unit = Math.min(W, H) / 900;   // a pixel of the frame at 900 tall
-    const hits = { flock: sb && stp && segD(sb, stp) < 22 * unit, puff: ch && Math.hypot(px - ch.x, py - ch.y) < 18 * unit, light: wn && Math.hypot(px - wn.x, py - wn.y) < 16 * unit };
+    const fi = spots.fireAt && toScreen(spots.fireAt), sw = spots.sweepAt && toScreen(spots.sweepAt);
+    const hits = { flock: sb && stp && segD(sb, stp) < 22 * unit, puff: ch && Math.hypot(px - ch.x, py - ch.y) < 18 * unit, light: wn && Math.hypot(px - wn.x, py - wn.y) < 16 * unit,
+      fire: fi && Math.hypot(px - fi.x, py - fi.y) < 18 * unit, sweep: sw && Math.hypot(px - sw.x, py - sw.y) < 18 * unit };
     for (const k of Object.keys(hits)) { const s = spots[k], over = atRest && hits[k];
-      if (over && !s.was && s.t < 0) { s.t = 0; if (k === 'flock' && onEvent) onEvent('caw'); }
-      s.was = over; if (s.t >= 0) { const tp = s.t; s.t += dt / s.dur; if (k === 'flock' && onEvent) for (const c of [.3, .5, .69]) if (tp < c && s.t >= c) onEvent('caw'); if (s.t >= 1) s.t = -1; } }
+      if (over && !s.was && s.t < 0) { s.t = 0; if (k === 'flock' && onEvent) onEvent('caw'); if (k === 'fire') s.hue = Math.random(); }
+      s.was = over; if (s.t >= 0) { const tp = s.t; s.t += dt / s.dur; if (k === 'flock' && onEvent) for (const c of [.3, .5, .69]) if (tp < c && s.t >= c) onEvent('caw');
+        if (k === 'fire' && onEvent) for (const c of FW_AT) { if (tp < c && s.t >= c) onEvent('rocket'); if (tp < c + FW_UP && s.t >= c + FW_UP) onEvent('burst'); }
+        if (k === 'sweep' && onEvent) { if (tp <= 0 && s.t > 0) onEvent('pop'); if (tp < .5 && s.t >= .5) onEvent('poof'); }
+        if (s.t >= 1) s.t = -1; } }
     // the flock (the owner: "they NEVER land up there ... fly from away from it towrds it, around it, and then suddenly
     // scatter out and smaller away. not on it"): in from far off, each from its own side, closing on the spire; round it
     // in a loose ring, never nearer than a few metres; then all at once they burst outward and up, shrinking into the sky
@@ -571,9 +619,22 @@ export function createChurch(canvas, { onEvent } = {}) {
       const v = U[k].value; const a = pf.t < 0 ? -1 : (pf.t - delay) / (1 - delay);
       if (a <= 0 || a >= 1 || !ch) { v.w = 0; continue; }
       const top = spots.chimney.clone().add(new THREE.Vector3(5 * a * a, 1.5 + 14 * Math.pow(a, .75), -2.5 * a * a)), q = toScreen(top);
-      v.set(q.x * pr, q.y * pr, (6 + 26 * Math.pow(a, .6)) * unit * pr * (k === 'puff' ? 1 : .7), Math.min(1, a * 5) * (1 - a * a));
+      v.set(q.x * pr, q.y * pr, (9 + 40 * Math.pow(a, .6)) * unit * pr * (k === 'puff' ? 1 : .7), Math.min(1, a * 5) * (1 - a * a));
       U.puffT.value[k === 'puff' ? 'x' : 'y'] = a;
     }
+    // the fireworks: three rockets from the house, a little apart, each climbing then bursting high over it
+    const ft = spots.fire;
+    for (let i = 0; i < 3; i++) {
+      const v = U.fw.value[i], vs = U.fwS.value[i], ts = ft.t < 0 || !fi ? -1 : (ft.t - FW_AT[i]) * ft.dur, up = FW_UP * ft.dur;
+      // w: 0..1 the climb, then 1 + the burst's age in seconds (to 1.4)
+      const bt = ts < 0 ? -1 : ts < up ? ts / up : 1 + (ts - up);
+      if (bt < 0 || bt > 2.4) { v.w = -1; continue; }
+      const base = spots.fireAt, top = toScreen(base.clone().add(new THREE.Vector3((i - 1) * 5, 17 + 4 * i, (1 - i) * 2)));
+      v.set(top.x * pr, top.y * pr, 62 * unit * pr * (1 - .12 * i), bt); vs.set(fi.x * pr, fi.y * pr, (ft.hue + i * .31) % 1, 0);
+    }
+    // the sweep: up out of the chimney, the brush waving, then gone in a burst of soot
+    const sp = spots.sweep, svu = U.sweep.value;
+    if (sp.t < 0 || !sw) svu.w = -1; else svu.set(sw.x * pr, sw.y * pr, 24 * unit * pr, sp.t);
     // the light: the curtain twitches across, out, a beat, back on
     const lt = spots.light, lv = U.lamp.value;
     if (lt.t < 0 || !wn) lv.w = 0;
