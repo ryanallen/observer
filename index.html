@@ -166,16 +166,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', lab2: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b143')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b144')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b143')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b143', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b144')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b144', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b143')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b144')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -350,8 +350,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       const d = b.getChannelData(ch); let br = 0, env = 0, roll = 0, rollT = 0;
       for (let i = 0; i < n; i++) {
         const s = i / sr, w = Math.random() * 2 - 1; br = (br + .02 * w) / 1.02;
-        if (s > rollT) { roll = .35 + .65 * Math.random(); rollT = s + .15 + Math.random() * .6; }
-        env += (roll - env) * .0004;
+        if (s > rollT) { roll = .75 + .25 * Math.random(); rollT = s + .9 + Math.random() * 1.2; }   // slow, shallow swells: a roll, never a thump
+        env += (roll - env) * (1 / (sr * .6));
         const crack = s < .5 ? w * Math.exp(-s * (9 - 4 * near)) * near * 1.1 : 0;
         const rumble = br * 6 * env * Math.min(1, s / .12) * Math.exp(-s / (2.2 + near));
         d[i] = crack + rumble;
@@ -1476,7 +1476,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b143')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b144')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1501,7 +1501,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b143';
+  const KEY = () => q0.get('v') || 'b144';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
@@ -1526,11 +1526,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     return true;
   }));
   // lightning: each strike a few flickers (bright, a gap, brighter, dying), the thunder after it, the wings in a new place
-  const strike = (near = 1) => {
+  const strike = (near = 1, silent = false) => {   // silent: the lightning in the stone, far off, no thunder
     const t0 = performance.now() / 1000, f = [];
     let s = 0; for (const [d, a] of [[.05, 1], [.07, .12], [.09, .85], [.05, .25], [.22, .7]]) { f.push([s, s + d, a]); s += d; }
     cel.strikes.push({ t0, f, end: s + .9 }); cel.pose = (cel.pose + 1 + Math.floor(Math.random() * 2)) % Math.max(1, cel.flash.length);
-    setTimeout(() => thunder(near), (ff ? 0 : (.15 + (1 - near) * 1.2) * 1000));
+    if (!silent) setTimeout(() => thunder(near), (ff ? 0 : (.15 + (1 - near) * 1.2) * 1000));
   };
   const flashNow = () => {
     const now = performance.now() / 1000; let v = 0;
@@ -1591,9 +1591,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     if (cel.cipher) {
       S.celRead = 0; await tweenOn(S, 'celRead', 1, 900, k => k);
       await tweenOn(cel.cipher.st, 't', 1, 14000, k => k);
+      ci.st.read = 1;   // under the pages gone dark, the ledger is already read, so lifting them shows it as it ends
       await tweenOn(S, 'celRead', 0, 900, k => k);
       cel.cipher.dispose(); cel.cipher = null; cel.cv = null;
-      ci.st.read = 1;
     } else await tweenOn(ci.st, 'read', 1, 7500, k => k);
     play('bookShut');
     await wait(700);
@@ -1667,7 +1667,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab.render(0); $('lab').style.opacity = 1; S.lab = 1; S.haunt = 0;
     if (vault) { S.vault = 0; release('drone'); vault.dispose(); $('vault').remove(); vault = null; window.observerVault = null; }
     inStone = true; P.x = W / 2; P.y = H / 2;
-    const thunderOn = (async () => { while (cel.moving) { strike(.5 + .5 * Math.random()); await wait(1800 + Math.random() * 2600); } })();
+    const thunderOn = (async () => { while (cel.moving) { strike(0, true); await wait(1800 + Math.random() * 2600); } })();
     await tweenOn(lab.st, 'church', .5, 3200);   // the scene seen through the stone's faces, each bending it a little, the veins over them
     // the stone red, pinging on the beat; resting on its heart goes out
     S.stoneCue = 1; S.nearR = Math.max(26, Math.min(W, H) * .04); S.armR = Math.min(W, H) * .32;
