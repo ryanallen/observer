@@ -437,9 +437,9 @@ export function createLab(canvas, opts = {}) {
         if (lapOn > 0.0) { vec4 cl = vpA * vec4(w, 1.0);
           if (cl.w > 0.0) { vec2 pu = (cl.xy / cl.w * .5 + .5) * vec2(2560.0, 1440.0); pu.y = 1440.0 - pu.y;
             if (pu.x > 860.0 && pu.x < 940.0 && pu.y > 336.0 && pu.y < 416.0) {
-              vec2 L = invBilinear(pu, vec2(870.0, 368.0), vec2(920.0, 346.0), vec2(929.0, 385.0), vec2(871.0, 406.0));
+              vec2 L = invBilinear(pu, vec2(870.4, 365.6), vec2(918.9, 346.5), vec2(929.2, 384.4), vec2(876.6, 405.0));   // the owner's own trace (models/preview/laptop_trace.png), taken back into the painting's pixels
               vec2 fw = fwidth(L); float s = max(max(fw.x, fw.y) * (1.0 + blurAt * .8), 1e-3);
-              float edge = min(min(L.x, 1.0 - L.x), min(L.y, 1.0 - L.y)), inside = smoothstep(-s, s, edge);
+              float edge = min(min(L.x, 1.0 - L.x), min(L.y, 1.0 - L.y)), inside = smoothstep(0.0, s * 1.5, edge);   // softened inward only, never over the bezel
               float n = lapHash(floor(L * vec2(64.0, 40.0))); n *= lapHash(floor(L * vec2(64.0, 40.0)) + 3.7) < .5 ? .5 : 1.0;
               vec3 stat = vec3(.8, .85, 1.0) * n;
               if (lapFace > 0.0) { vec3 fc = texture2D(endGlow, vec2(clamp(L.x, 0.0, 1.0), 1.0 - clamp(L.y, 0.0, 1.0))).rgb;
