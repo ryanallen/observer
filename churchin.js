@@ -170,6 +170,10 @@ export function createChurchIn(canvas, { onEvent } = {}) {
       m.decompose(o.position, o.quaternion, o.scale); o.traverse(x => { if (x.isMesh) x.frustumCulled = false; });
       const bb = new THREE.Box3().setFromObject(o); return { o, q: o.quaternion.clone(), p: o.position.clone(), c: bb.getCenter(new THREE.Vector3()), r: bb.getSize(new THREE.Vector3()).length() / 2 }; };
     door = lift('hidden_door'); cipher = lift('cipher_book'); if (cipher) cipherRest = cipher.p.clone();
+    // (the owner: "couple of the books i interact with are a bit too far to the left cut into the bookshelf") Eibon and the
+    // Cultes des Goules stand against the post between the bays: moved along the shelf clear of it
+    const SHIFT = { forbidden_eibon: -.07, forbidden_goules: -.07 };
+    for (const [n, dz] of Object.entries(SHIFT)) { const o = room.getObjectByName(n); if (o) { o.position.z += dz; o.updateMatrixWorld(true); } }
     TOMES.forEach((n, i) => { const t = lift(n); if (t) tomes.push(Object.assign(t, { i, name: n, t: -1, was: false })); });
     const cam = j => ({ pos: new THREE.Vector3().fromArray(j.position), q: new THREE.Quaternion().fromArray(j.quaternion), P: new THREE.Matrix4().fromArray(j.projectionMatrix), j });
     cams = { nave: cam(nj), vest: cam(vj) };

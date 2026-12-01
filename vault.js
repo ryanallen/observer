@@ -267,15 +267,16 @@ export function createVault(canvas, { onEvent } = {}) {
   // can play") a video with alpha: HEVC for Safari and the iPhone, VP9 WebM for the rest; started once, then it loops;
   // onEvent('pour') at the start of each round
   let bloodV = null, bloodT = null, bloodLast = 0;
+  // (the owner: "it just keeps looping over and over and wont stop though thats not good") it plays once each time the chair
+  // is rested on: the pour, the lake, the drain, then the clean floor; resting on it again starts it again
   const startBlood = () => {
-    if (bloodV) return;
-    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
+    if (bloodV) { if (bloodV.ended) { bloodV.currentTime = 0; bloodV.play().then(() => onEvent && onEvent('pour')).catch(() => {}); } return; }
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.loop = false; v.crossOrigin = 'anonymous'; v.preload = 'auto';
     v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
     const hevc = v.canPlayType('video/mp4; codecs="hvc1"') && /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent);
     v.src = keyed(BASE + (hevc ? 'blood.mov' : 'blood.webm'));
     bloodV = v; bloodT = new THREE.VideoTexture(v); bloodT.minFilter = THREE.LinearFilter; bloodT.generateMipmaps = false;
     paintU.blood.value = bloodT; paintU.bloodK.value = 1;
-    v.addEventListener('timeupdate', () => { if (v.currentTime < bloodLast) onEvent && onEvent('pour'); bloodLast = v.currentTime; });
     v.play().then(() => onEvent && onEvent('pour')).catch(() => {});
   };
   const bloodTime = () => bloodV ? bloodV.currentTime : -1;

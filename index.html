@@ -139,6 +139,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     follow: 0,        // the camera traveling right along the surviving line
     edge: 1,          // black feather on the entering bay's left edge
     glitch: 0,        // the second flash tearing between the room and the stone
+    endBlack: 0, unravel: 0, endPing: 0,   // the end: the dark closing in, the lines unwinding, the ping in the stone
     bookEngulf: 0, bookBlack: 0,   // the cipher's Haunter swelling over the screen, and the black after
   };
   const S0 = { ...S };   // the state as the piece starts, for its loop
@@ -169,16 +170,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', study2: 'lab', diary: 'lab', glasses2: 'lab', lab2: 'lab', end: 'lab', home: 'lab', unravel: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b166')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b167')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b166')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b166', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b167')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b167', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b166')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b167')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -850,7 +851,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       }
       // (the owner) resting on the middle chair, at the back behind the pillar, starts the blood: once, then it loops
       if (vault.startBlood && mouse.on && !(S.haunt > 0)) { const c = vault.worldScreen(0, .8, -2.45), r = Math.max(30, Math.min(W, H) * .06);
-        if (Math.hypot(mouse.x - c.x, mouse.y - c.y) < r) vault.startBlood(); }
+        const on = Math.hypot(mouse.x - c.x, mouse.y - c.y) < r; if (on && !S.bloodWas) vault.startBlood(); S.bloodWas = on; }   // once per rest on it
       if (S.haunt > 0) { drawHaunt(t, dt); g.globalAlpha = Math.min(1, S.haunt) * room; g.drawImage(cel.hc, 0, 0, W, H);
         if (S.glitch > 0 && S.glitch < 1) {   // tears: bands of the room shifted sideways
           for (let i = 0; i < 4; i++) { const hs = hash1(Math.floor(t * 15) + i * 3.1); if (hs > .6) continue;
@@ -905,9 +906,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
         cel.cipher.setPointer(openingCam.x, openingCam.y); cel.cipher.render(dt);
         // (the owner: "isnt the hauter supposed to fill the screen up not just the page") closing, the Haunter on the pages
         // swells out over everything, from its eye, until it is all black
-        const e = S.bookEngulf || 0, sc = 1 + 7 * e * e * e, ax = W / 2, ay = H * .4;
+        const e = S.bookEngulf || 0, sc = 1 + 6 * e * e, ax = W / 2, ay = H * .34;   // from its eye
         g.save(); g.translate(ax, ay); g.scale(sc, sc); g.translate(-ax, -ay);
         g.globalAlpha = Math.min(1, S.celRead); g.drawImage(cel.cv, 0, 0, W, H); g.restore(); g.globalAlpha = 1;
+        // its three-lobed eye burning on as the dark of it swallows the screen
+        if (e > 0) { g.save(); g.globalCompositeOperation = 'lighter';
+          for (let q = 0; q < 3; q++) { const an = Math.PI / 2 + q * Math.PI * 2 / 3, rr = (8 + 40 * e) * sc * .25, lx = ax + Math.cos(an) * rr, ly = ay - Math.sin(an) * rr, gs = (10 + 30 * e) * (.85 + .15 * Math.sin(t * 9 + q));
+            const gr = g.createRadialGradient(lx, ly, 0, lx, ly, gs * 2.2); gr.addColorStop(0, `rgba(255,200,120,${.9 * e})`); gr.addColorStop(.3, `rgba(255,60,20,${.7 * e})`); gr.addColorStop(1, 'rgba(120,0,0,0)');
+            g.fillStyle = gr; g.fillRect(lx - gs * 2.2, ly - gs * 2.2, gs * 4.4, gs * 4.4); }
+          g.restore(); }
       }
       if (S.bookBlack > 0) { g.globalAlpha = Math.min(1, S.bookBlack); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     } else if (church2 && S.church2 > 0) {
@@ -928,10 +935,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       if (S.stoneCue) cueOn = 2;
       if (S.endPing) cueOn = 1;   // in the stone at the end: the pale ping, on each beat   // the stone red and pinging, the Haunter in it (stoneOutScene)
       if (cel.moving) drawHaunt(t, dt);   // the Haunter's picture in the stone, the wings moving and the lightning in it
-      if (S.endBlack > 0) { const rr = Math.hypot(W, H) * .6 * S.endBlack;
-        const bg = g.createRadialGradient(W / 2, H / 2, rr * .5, W / 2, H / 2, rr + 1); bg.addColorStop(0, 'rgba(5,5,6,1)'); bg.addColorStop(1, 'rgba(5,5,6,0)');
-        g.fillStyle = bg; g.fillRect(0, 0, W, H); }
+
       g.clearRect(0, 0, W, H);
+      if (S.endBlack > 0) {   // closing in from the edges to the point
+        const R0 = Math.hypot(W, H) * .6, inner = R0 * (1 - S.endBlack), bg = g.createRadialGradient(W / 2, H / 2, inner, W / 2, H / 2, inner + R0 * .35 + 1);
+        bg.addColorStop(0, 'rgba(5,5,6,0)'); bg.addColorStop(1, `rgba(5,5,6,${Math.min(1, S.endBlack * 3)})`);
+        g.fillStyle = bg; g.fillRect(0, 0, W, H); if (S.endBlack >= .999) { g.fillStyle = '#050506'; g.fillRect(0, 0, W, H); } }
     } else if (bay && S.follow > 0) {
       bay.st.fade = 1; bay.render(dt);
       const travel = 2 * W;
@@ -1610,7 +1619,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b166')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b167')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1635,7 +1644,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b166';
+  const KEY = () => q0.get('v') || 'b167';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
@@ -1892,11 +1901,13 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       stopC();
       await closeBook(cel.cipher);
       // closing: the Haunter bleeds out over the pages, its eye burning; then it swells over the whole screen to black
-      await tweenOn(cel.cipher.st, 't', .87, 3600, k => k);
+      await tweenOn(cel.cipher.st, 't', .855, 3600, k => k);
       thunder(.35);
-      tweenOn(cel.cipher.st, 't', 1, 1800, k => k);
-      tweenOn(S, 'bookBlack', 1, 1500, k => k * k);
-      await tweenOn(S, 'bookEngulf', 1, 1600, k => k);
+      // (the pages are left as they are, the Haunter on them: no darkening of the pages first; the swell is the dark)
+      // (the owner: "the book didnt have the haunter on it again it was just black filling up") it swells off the pages out
+      // over the whole screen, its eye burning, and only once it covers everything does the dark take over
+      setTimeout(() => tweenOn(S, 'bookBlack', 1, 1100, k => k), 3800);
+      await tweenOn(S, 'bookEngulf', 1, 5000, k => k * k);
       // in the dark the book is shut and put back; the bookshelf comes back with it in its place
       cel.cipher.dispose(); cel.cipher = null; cel.cv = null; S.celRead = 0; S.bookEngulf = 0;
       play('bookShut', { gain: .5 }); ci.st.rise = 0;
@@ -2215,14 +2226,19 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     await observe();
     S.stoneCue = 0; S.nearR = 0;
     lab.setChurch(black, null, false); lab.resetTrip();
-    tweenOn(lab.st, 'trip', 1, 3000, k => k);
+    // (the owner: "dont have the fractal texture stuff start to appear UNTIL THE STONE IS FULL SCREEN") all the way in first
     await tweenOn(lab.st, 'dive', 1, 4200, k => k * k * (3 - 2 * k));
     inStone = true;
+    await tweenOn(lab.st, 'trip', 1, 2200, k => k);
     // (the owner: "have the yellowish circle ping happen more in the stone when you zoom into it") inside, it pings on the beats
-    S.endPing = 1; await onBeat(); await onBeat(); await onBeat(); S.endPing = 0;
-    // the thump: everything goes black but the point in the middle, beating
+    // (the owner: "when i mouse over the middle it doesnt circle around the cursor this last time in the stone") its heart
+    // pings, and resting on it fills the ring round the pointer as every time before
+    S.endPing = 1; S.nearR = Math.max(26, Math.min(W, H) * .04); S.armR = Math.min(W, H) * .32; window.__endCue = () => true;
+    await observe();
+    S.endPing = 0; S.nearR = 0; S.armR = 0; window.__endCue = null;
+    // the thump: the dark fills in from the edges over everything but the point in the middle, beating (not at once)
     await onBeat();
-    await tweenOn(S, 'endBlack', 1, 700, k => k);
+    await tweenOn(S, 'endBlack', 1, 2400, k => k * k * (3 - 2 * k));
     S.lab = 0; lab.dispose(); $('lab').remove(); lab = null; window.observerLab = null; S.endBlack = 0; inStone = false;
     Object.assign(cel, { dark: null, flash: [], bookImg: null, hc: null });
     return pointHome({ x: W / 2, y: H / 2 });
