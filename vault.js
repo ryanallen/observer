@@ -42,7 +42,10 @@ export function createVault(canvas, { onEvent } = {}) {
       // the blood (console 10's Blender pour and drain from the render's own camera, a video with its alpha) laid on the plate
       // where it is, so it moves with the room as the view shifts and goes through the same lens
       vec3 plate(vec2 uv) { vec3 p = mix(texture2D(base, uv).rgb, texture2D(red, uv).rgb, redK);
-        if (bloodK > 0.0) { vec4 b = texture2D(blood, uv); p = mix(p, b.rgb, b.a * bloodK); }
+        // the video stacks the blood's colour (top half) over its alpha as grey (bottom half): WebGL on the iPhone loses a
+        // video's own alpha (the room went black), a plain H.264 frame does not
+        if (bloodK > 0.0) { vec3 bc = texture2D(blood, vec2(uv.x, .5 + uv.y * .5)).rgb; float ba = texture2D(blood, vec2(uv.x, uv.y * .5)).r;
+          p = mix(p, bc, clamp(ba, 0.0, 1.0) * bloodK); }
         return p * glow; }
       void main() {
         vec4 c = wideVP * vec4(vW, 1.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5; float z = n.z * .5 + .5;
@@ -279,8 +282,7 @@ export function createVault(canvas, { onEvent } = {}) {
     if (bloodV) { if (bloodV.ended) { bloodV.currentTime = 0; bloodV.play().then(() => onEvent && onEvent('pour')).catch(() => {}); } return; }
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.loop = false; v.crossOrigin = 'anonymous'; v.preload = 'auto';
     v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-    const hevc = v.canPlayType('video/mp4; codecs="hvc1"') && /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent);
-    v.src = keyed(BASE + (hevc ? 'blood.mov' : 'blood.webm'));
+    v.src = keyed(BASE + 'blood_stack.mp4');
     bloodV = v; bloodT = new THREE.VideoTexture(v); bloodT.minFilter = THREE.LinearFilter; bloodT.generateMipmaps = false;
     paintU.blood.value = bloodT; paintU.bloodK.value = 1;
     v.play().then(() => onEvent && onEvent('pour')).catch(() => {});
