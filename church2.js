@@ -190,7 +190,7 @@ export function createChurch(canvas, { onEvent } = {}) {
     wideVP.multiplyMatrices(P, wv); paintU.widePos.value.copy(cams.pos);
     const dc = new THREE.PerspectiveCamera(); dc.matrixAutoUpdate = false; dc.matrixWorld.compose(cams.pos, cams.q, new THREE.Vector3(1, 1, 1)); dc.matrixWorldInverse.copy(wv);
     dc.projectionMatrix.copy(P); dc.projectionMatrixInverse.copy(P).invert();
-    renderer.setRenderTarget(depthRT); renderer.render(scene, dc); renderer.setRenderTarget(null);
+    { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(depthRT); renderer.render(scene, dc); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); }   // depth only: the room's own material reads this very depth (Safari drops the draw)
     // the spots' places in the room: the spire's axis (belfry to finial); the smoking chimney and the lit window by a ray
     // from the painting's camera through their pixels
     const find = n => { const o = room.getObjectByName(n) || scene.getObjectByName(n); return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
@@ -206,7 +206,7 @@ export function createChurch(canvas, { onEvent } = {}) {
       const P = new THREE.Matrix4().fromArray(j.projectionMatrix), pos = new THREE.Vector3().fromArray(j.position), q = new THREE.Quaternion().fromArray(j.quaternion);
       const v = new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, 1, 1)).invert(); paintU[U + 'VP'].value.multiplyMatrices(P, v); paintU[U + 'Paint'].value = tx; paintU[U + 'Pos'].value.copy(pos);
       const c = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = false; c.matrixWorld.compose(pos, q, new THREE.Vector3(1, 1, 1)); c.matrixWorldInverse.copy(v); c.projectionMatrix.copy(P); c.projectionMatrixInverse.copy(P).invert();
-      renderer.setRenderTarget(RT); renderer.render(scene, c); renderer.setRenderTarget(null); };
+      { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(RT); renderer.render(scene, c); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); }   // depth only: the room's own material reads this very depth (Safari drops the draw) };
     if (gj && gp) lay(gj, gp, 'gap', gapRT);
     if (cj && cp) lay(cj, cp, 'cel', celRT);
     if (c2j && c2p) lay(c2j, c2p, 'cel2', cel2RT);

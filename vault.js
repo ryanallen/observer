@@ -93,7 +93,7 @@ export function createVault(canvas, { onEvent } = {}) {
     paintU.wideVP.value.multiplyMatrices(P, wv); paintU.widePos.value.copy(cams.pos);
     const dc = new THREE.PerspectiveCamera(); dc.matrixAutoUpdate = false; dc.matrixWorld.compose(cams.pos, cams.q, new THREE.Vector3(1, 1, 1)); dc.matrixWorldInverse.copy(wv);
     dc.projectionMatrix.copy(P); dc.projectionMatrixInverse.copy(P).invert();
-    renderer.setRenderTarget(depthRT); renderer.render(scene, dc); renderer.setRenderTarget(null);
+    { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(depthRT); renderer.render(scene, dc); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); }   // depth only: the room's own material reads this very depth (Safari drops the draw)
     for (const [k, v] of Object.entries(cj.marks || {})) marks[k] = new THREE.Vector3().fromArray(v);
     // the box on the pillar, open, the stone in its seat, as the render has them
     box = gb.scene; box.name = 'box_cd'; if (marks.box_spot) box.position.copy(marks.box_spot); scene.add(box); box.updateMatrixWorld(true);

@@ -211,7 +211,7 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
       const fv = new THREE.Matrix4().compose(cams.far.pos, cams.far.q, new THREE.Vector3(1, 1, 1)).invert(); farVP.multiplyMatrices(P, fv);
       const fd = new THREE.PerspectiveCamera(); fd.matrixAutoUpdate = false; fd.matrixWorld.compose(cams.far.pos, cams.far.q, new THREE.Vector3(1, 1, 1)); fd.matrixWorldInverse.copy(fv);
       fd.projectionMatrix.copy(P); fd.projectionMatrixInverse.copy(P).invert();
-      renderer.setRenderTarget(farDepthRT); renderer.render(scene, fd); renderer.setRenderTarget(null);
+      { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(farDepthRT); renderer.render(scene, fd); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); }   // depth only: the room's own material reads this very depth (Safari drops the draw)
       paintU.farPaint.value = fp; paintU.hasFar.value = 1; }
     cams.end = cams.far || src;
     const wv = new THREE.Matrix4().compose(src.pos, src.q, new THREE.Vector3(1, 1, 1)).invert();
@@ -219,7 +219,7 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
     // what the painting's camera saw, as depth, once
     const dc = new THREE.PerspectiveCamera(); dc.matrixAutoUpdate = false; dc.matrixWorld.compose(src.pos, src.q, new THREE.Vector3(1, 1, 1)); dc.matrixWorldInverse.copy(wv);
     dc.projectionMatrix.copy(src.P); dc.projectionMatrixInverse.copy(src.P).invert();
-    renderer.setRenderTarget(wideDepthRT); renderer.render(scene, dc); renderer.setRenderTarget(null);
+    { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(wideDepthRT); renderer.render(scene, dc); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); }   // depth only: the room's own material reads this very depth (Safari drops the draw)
     // the move: from the eyepiece out along the line through the wide camera, to the painting's own camera
     eyeL.copy(eye);
     path.R = cams.wide.pos.distanceTo(eye) / cams.close.pos.distanceTo(eye);
