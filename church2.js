@@ -151,7 +151,7 @@ export function createChurch(canvas, { onEvent } = {}) {
   const none = () => Promise.resolve(null);
   const opt = f => (f.endsWith('.json') ? json(BASE + f) : tex(BASE + f, true)).catch(() => null);   // the renders are seen small too (the far one from the diorama itself): mipmapped
   // (the zoom is the lens into the painted window: the renders of the other window are not loaded)
-  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'church.glb')), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), opt('cellarout_camera.json'), opt('cellar_camera.json'),
+  const ready = Promise.all([loader.loadAsync(keyed(BASE + 'church.glb')), json(BASE + 'wide_camera.json'), tex(BASE + 'wide_paint_2x.webp'), none(), opt('cellar_camera.json'),
     null, null, opt('cellarfar_camera.json'), null, opt('cellarmid_camera.json'), null, opt('cellar2_camera.json'), null]).then(([g, wj, paint, gj, cj, gp, cp, mj, mp, m2j, m2p, c2j, c2p]) => {
     if (mj) stopCams.mid = new THREE.Vector3().fromArray(mj.position); if (m2j) stopCams.mid2 = new THREE.Vector3().fromArray(m2j.position);
     if (gj) stopCams.gap = new THREE.Vector3().fromArray(gj.position); if (cj) stopCams.cellar = new THREE.Vector3().fromArray(cj.position);
