@@ -63,6 +63,7 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
   const V = variant === 'dead';
   const mobile = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = false;   // (Safari on the phone threw on an empty shader log; skipping the check is faster too)
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
   let W = 1, H = 1;
   const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);   // clear alpha 0: nothing there counts as the room, not the glasses

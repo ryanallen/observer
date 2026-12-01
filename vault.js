@@ -24,6 +24,7 @@ const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x);
 export function createVault(canvas, { onEvent } = {}) {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = false;   // (Safari on the phone threw on an empty shader log; skipping the check is faster too)
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   let W = 1, H = 1;

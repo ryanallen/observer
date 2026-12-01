@@ -70,6 +70,7 @@ const FW_AT = [0, .16, .3], FW_UP = .12;   // the rockets' launches and their cl
 export function createChurch(canvas, { onEvent } = {}) {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = false;   // (Safari on the phone threw on an empty shader log; skipping the check is faster too)
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
   let W = 1, H = 1;
   const scene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);
