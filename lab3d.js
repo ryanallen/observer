@@ -300,6 +300,10 @@ export function createLab(canvas, opts = {}) {
   const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
   rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
   const composer = new EffectComposer(renderer, rt);
+  // (Safari on the iPhone: "Feedback loop formed between Framebuffer and active Texture") the composer's second target
+  // was cloned from the first and shared its depth texture's source, so with no multisampling (phones) a pass read the depth
+  // that was attached to the target it drew into, and Safari dropped the draw: the painting never laid on. Its own depth.
+  composer.renderTarget2.depthTexture = new THREE.DepthTexture(1, 1); composer.renderTarget2.depthTexture.type = THREE.UnsignedIntType;
   composer.addPass(new RenderPass(scene, camera));
   // the room's depth, copied as it is drawn, for the projection pass at the very end (a later pass clears the depth buffer)
   const focusT = makeFocus(renderer);
