@@ -630,7 +630,7 @@ export function createLab(canvas, opts = {}) {
       key.win = { cx, cy, hx: hx * (1 - SHIFT_ROOM), hy: hy * (1 - SHIFT_ROOM), mx: hx * SHIFT_ROOM, my: hy * SHIFT_ROOM }; key.winAspect = aS;
     }
     // the shift slides the view inside the window, never past it
-    const wn = win || key.win, { hx, hy, mx, my } = wn, cx = wn.cx + Math.max(-1, Math.min(1, sx)) * mx, cy = wn.cy + Math.max(-1, Math.min(1, sy)) * my;
+    const wn = win || key.win, { hx, hy, mx, my } = wn, pl = Math.max(0, .985 - hx - mx), cx = Math.max(-pl, Math.min(pl, wn.cx + (panX || 0) * 2 * pl)) + Math.max(-1, Math.min(1, sx)) * mx, cy = wn.cy + Math.max(-1, Math.min(1, sy)) * my;
     const T = new THREE.Matrix4().set(1 / hx, 0, 0, -cx / hx, 0, 1 / hy, 0, -cy / hy, 0, 0, 1, 0, 0, 0, 0, 1);
     return T.multiply(key.cam.projectionMatrix.clone());
   };
@@ -1036,6 +1036,10 @@ export function createLab(canvas, opts = {}) {
   let endAim = false;
   const hangStone = dy => { if (!hangStone.done) { stoneHang.y += dy; hangStone.done = true; } endAim = true; if (stone) { stone.position.copy(stoneHang); stone.updateMatrixWorld(true); } dive.at = null; };
   const resetTrip = () => { tripTime = 0; };
-  return { setEnd, setLaptop, hangStone, resetTrip, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
+
+  // (the owner, on the phone: "let the camera drag") a tall screen shows a slice of the render; a finger dragging pans
+  // across the whole width (-1 left edge, 1 right edge); 0 keeps the framing as it was
+  var panX = 0; const setPan = x => { panX = Math.max(-1, Math.min(1, x)); };
+  return { setPan, setEnd, setLaptop, hangStone, resetTrip, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), proj, composer, loadProjection, capture, cameraJSON, st, render, ready, screen, stoneScreen, stonePx, nodeScreen, setChurch, churchShift, view, setPointer, holdFocus, setMachine, setLights, dispose, renderer,
     is3d: true, get box() { return box; }, camera, scene, boxRT, setOpenAngle: a => { OPEN_ANGLE = a; if (Object.values(keys).some(k => k.liveBox)) bakeBoxUv(); } };
 }

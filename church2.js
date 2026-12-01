@@ -449,7 +449,7 @@ export function createChurch(canvas, { onEvent } = {}) {
   const restCentre = () => {
     const win = windowFor(), wj = cams.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
-    return { x: Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1)), y: Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2)), win };
+    return { x: Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1 + (panX || 0) * 2 * lx)), y: Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2)), win };
   };
   // the landing's framing, for the eyepiece's glass to hold the same picture as this scene's first frame: the screen
   // pixels per painting pixel, and the painting point (pixels of an image iw x ih) at the screen's middle
@@ -651,6 +651,10 @@ export function createChurch(canvas, { onEvent } = {}) {
     roomMat.dispose(); lens.geometry.dispose(); lens.material.dispose(); if (paintU.paint.value) paintU.paint.value.dispose();
     if (blades) { blades.geometry.dispose(); blades.material.dispose(); } depthRT.dispose(); gapRT.dispose(); celRT.dispose(); cel2RT.dispose(); midRT.dispose(); mid2RT.dispose(); for (const k of ['gapPaint', 'celPaint', 'cel2Paint', 'midPaint', 'mid2Paint']) if (paintU[k].value) paintU[k].value.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  const api = { st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }), route, along, scene, cams: () => cams, midCameraJSON, mid2CameraJSON, _force: {}, _dbg: { paintU, lensU }, _tune: (z, n, r) => { if (z) LENS_Z = z; if (n) WIN_N = n; if (r !== undefined) RUSH = r; } };
+
+  // (the owner, on the phone: "let the camera drag") a tall screen shows a slice of the render; a finger dragging pans
+  // across the whole width (-1 left edge, 1 right edge); 0 keeps the framing as it was
+  var panX = 0; const setPan = x => { panX = Math.max(-1, Math.min(1, x)); };
+  const api = { setPan, st, ready, render, setPointer, dispose, frameFor, hasClose: false, pieces: PIECES, spots, toScreen: p => toScreen(p), camera, renderer, cueScreen: () => ({ x: cueAt.x, y: cueAt.y }), route, along, scene, cams: () => cams, midCameraJSON, mid2CameraJSON, _force: {}, _dbg: { paintU, lensU }, _tune: (z, n, r) => { if (z) LENS_Z = z; if (n) WIN_N = n; if (r !== undefined) RUSH = r; } };
   return api;
 }

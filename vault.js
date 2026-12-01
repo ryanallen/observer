@@ -223,7 +223,7 @@ export function createVault(canvas, { onEvent } = {}) {
     const callAt = st.cue === 1 ? marks.notes_spot : st.cue === 2 ? marks.stone : null;
     if (callAt) { const q = callAt.clone().applyMatrix4(paintU.wideVP.value); ax = q.x; ay = q.y; }
     aim.x += (ax - aim.x) * (1 - Math.exp(-dt * 1.5)); aim.y += (ay - aim.y) * (1 - Math.exp(-dt * 1.5));
-    const rx = Math.max(-lx, Math.min(lx, aim.x)), ry = Math.max(-ly, Math.min(ly, aim.y));
+    const rx = Math.max(-lx, Math.min(lx, aim.x + (panX || 0) * 2 * lx)), ry = Math.max(-ly, Math.min(ly, aim.y));
     const cx = rx + view.x * win.hx * SHIFT_ROOM + shake.x, cy = ry - view.y * win.hy * SHIFT_ROOM + shake.y;
     const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
     camera.projectionMatrix.copy(T.multiply(P)); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); camera.near = n; camera.far = fa;
@@ -300,6 +300,10 @@ export function createVault(canvas, { onEvent } = {}) {
   };
   // the open notes' bottom-right corner, a little in (fractions of the screen, y down), for the page's close ping
   const notesCorner = () => { const r = lensU.notesRect.value; return { fx: r.z - (r.z - r.x) * .05, fy: 1 - (r.y + (r.w - r.y) * .07) }; };
-  return { startBlood, bloodTime, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), notesCorner, st, ready, render, setPointer, dispose, beatRate, ringRate, notes: () => screenOf('notes_spot'), stone: () => screenOf('stone'),
+
+  // (the owner, on the phone: "let the camera drag") a tall screen shows a slice of the render; a finger dragging pans
+  // across the whole width (-1 left edge, 1 right edge); 0 keeps the framing as it was
+  var panX = 0; const setPan = x => { panX = Math.max(-1, Math.min(1, x)); };
+  return { setPan, startBlood, bloodTime, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), notesCorner, st, ready, render, setPointer, dispose, beatRate, ringRate, notes: () => screenOf('notes_spot'), stone: () => screenOf('stone'),
     loadNotes: notesLoad, camera, renderer, scene, marks, cams: () => cams };
 }

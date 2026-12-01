@@ -360,7 +360,7 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     camera.matrixWorld.compose(pos, cams.vest.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     const win = windowFor(), foc = (m < .5 ? cams.nave : cams.vest).j.focus || [1280, 720];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
-    const cx = Math.max(-lx, Math.min(lx, foc[0] / 2560 * 2 - 1)) * 0 + view.x * win.hx * SHIFT_ROOM, cy = -view.y * win.hy * SHIFT_ROOM;
+    const cx = Math.max(-lx, Math.min(lx, (panX || 0) * lx)) + view.x * win.hx * SHIFT_ROOM, cy = -view.y * win.hy * SHIFT_ROOM;
     const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
     if (zk > 1) {   // the zoom: about the doorway, which drifts to the middle as it grows
       const w = WAY.clone().applyMatrix4(paintU.naveVP.value);
@@ -475,5 +475,9 @@ export function createChurchIn(canvas, { onEvent } = {}) {
     if (stair) for (const x of stair.own) if (x.dispose) x.dispose();
     renderer.dispose();
   };
-  return { st, ready, render, setPointer, points, dispose, renderer, camera, scene, _dbg: { paintU, lensU, roomMat, rt } };
+
+  // (the owner, on the phone: "let the camera drag") a tall screen shows a slice of the render; a finger dragging pans
+  // across the whole width (-1 left edge, 1 right edge); 0 keeps the framing as it was
+  var panX = 0; const setPan = x => { panX = Math.max(-1, Math.min(1, x)); };
+  return { setPan, st, ready, render, setPointer, points, dispose, renderer, camera, scene, _dbg: { paintU, lensU, roomMat, rt } };
 }

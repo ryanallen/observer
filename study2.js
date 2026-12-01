@@ -387,7 +387,7 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
     const eyeN = eye.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(P);
     const win = windowFor(), wj = cams.end.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
-    const cEnd = new THREE.Vector2(Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1)), Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2)));
+    const cEnd = new THREE.Vector2(Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1 + (panX || 0) * 2 * lx)), Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2)));
     const s = THREE.MathUtils.smoothstep(st.out, .3, 1);
     const cx = eyeN.x + (cEnd.x - eyeN.x) * s + view.x * win.hx * SHIFT_ROOM * s, cy = eyeN.y + (cEnd.y - eyeN.y) * s - view.y * win.hy * SHIFT_ROOM * s;
     const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -605,5 +605,9 @@ export function createStudy(canvas, { onEvent, variant } = {}) {
     for (const t of new Set([...spare, paintU.paint.value, paintU.farPaint.value])) if (t) t.dispose(); if (church) church.dispose();
     wideDepthRT.dispose(); farDepthRT.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
-  return { st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), diaryScreen, mouthScreen: () => diaryScreen('mouth'), get eye() { return eye; } };
+
+  // (the owner, on the phone: "let the camera drag") a tall screen shows a slice of the render; a finger dragging pans
+  // across the whole width (-1 left edge, 1 right edge); 0 keeps the framing as it was
+  var panX = 0; const setPan = x => { panX = Math.max(-1, Math.min(1, x)); };
+  return { setPan, st, ready, render, setPointer, setChurch, dispose, renderer, camera, scene, pieces: PIECES, outAtRim, eyeScreen: () => ({ x: eyeAt.x, y: eyeAt.y }), diaryScreen, mouthScreen: () => diaryScreen('mouth'), get eye() { return eye; } };
 }
