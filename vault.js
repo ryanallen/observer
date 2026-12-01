@@ -35,11 +35,15 @@ export function createVault(canvas, { onEvent } = {}) {
   // stands in its place); where the camera saw no surface, the render round it, softly
   const depthRT = new THREE.WebGLRenderTarget(2048, 1152); depthRT.depthTexture = new THREE.DepthTexture(2048, 1152); depthRT.depthTexture.type = THREE.UnsignedIntType;
   const paintU = { base: { value: null }, red: { value: null }, redK: { value: 0 }, wideDepth: { value: depthRT.depthTexture }, wideVP: { value: new THREE.Matrix4() },
-    widePos: { value: new THREE.Vector3() }, magK: { value: 1 }, glow: { value: 1 } };
+    widePos: { value: new THREE.Vector3() }, magK: { value: 1 }, glow: { value: 1 }, blood: { value: null }, bloodK: { value: 0 } };
   const roomMat = new THREE.ShaderMaterial({ uniforms: paintU, side: THREE.DoubleSide,
     vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D base, red, wideDepth; uniform mat4 wideVP; uniform vec3 widePos; uniform float redK, magK, glow; varying vec3 vW;
-      vec3 plate(vec2 uv) { return mix(texture2D(base, uv).rgb, texture2D(red, uv).rgb, redK) * glow; }
+    fragmentShader: `uniform sampler2D base, red, wideDepth, blood; uniform mat4 wideVP; uniform vec3 widePos; uniform float redK, magK, glow, bloodK; varying vec3 vW;
+      // the blood (console 10's Blender pour and drain from the render's own camera, a video with its alpha) laid on the plate
+      // where it is, so it moves with the room as the view shifts and goes through the same lens
+      vec3 plate(vec2 uv) { vec3 p = mix(texture2D(base, uv).rgb, texture2D(red, uv).rgb, redK);
+        if (bloodK > 0.0) { vec4 b = texture2D(blood, uv); p = mix(p, b.rgb, b.a * bloodK); }
+        return p * glow; }
       void main() {
         vec4 c = wideVP * vec4(vW, 1.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5; float z = n.z * .5 + .5;
         float mag = distance(vW, widePos) / max(distance(vW, cameraPosition), 1e-4) * magK;
@@ -259,17 +263,34 @@ export function createVault(canvas, { onEvent } = {}) {
     renderer.setRenderTarget(null); renderer.render(post, flat);
   };
 
+  // (the owner: blood from the dark onto the middle chair, flooding the vault, then draining off out of view, "a loop that
+  // can play") a video with alpha: HEVC for Safari and the iPhone, VP9 WebM for the rest; started once, then it loops;
+  // onEvent('pour') at the start of each round
+  let bloodV = null, bloodT = null, bloodLast = 0;
+  const startBlood = () => {
+    if (bloodV) return;
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    const hevc = v.canPlayType('video/mp4; codecs="hvc1"') && /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent);
+    v.src = keyed(BASE + (hevc ? 'blood.mov' : 'blood.webm'));
+    bloodV = v; bloodT = new THREE.VideoTexture(v); bloodT.minFilter = THREE.LinearFilter; bloodT.generateMipmaps = false;
+    paintU.blood.value = bloodT; paintU.bloodK.value = 1;
+    v.addEventListener('timeupdate', () => { if (v.currentTime < bloodLast) onEvent && onEvent('pour'); bloodLast = v.currentTime; });
+    v.play().then(() => onEvent && onEvent('pour')).catch(() => {});
+  };
+  const bloodTime = () => bloodV ? bloodV.currentTime : -1;
   const setPointer = (x, y) => { pointerActive = true; look.x = x; look.y = y; };
   const screenOf = k => (marks[k] && cams) ? toScreen(marks[k]) : null;
   const dispose = () => {
     removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); }); } });
+    if (bloodV) { bloodV.pause(); bloodV.removeAttribute('src'); bloodV.load(); bloodV = null; } if (bloodT) { bloodT.dispose(); bloodT = null; }
     roomMat.dispose(); lens.geometry.dispose(); lens.material.dispose();
     for (const t of [paintU.base.value, paintU.red.value, notesTex]) if (t) t.dispose();
     depthRT.dispose(); rt.dispose(); focusT.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
   // the open notes' bottom-right corner, a little in (fractions of the screen, y down), for the page's close ping
   const notesCorner = () => { const r = lensU.notesRect.value; return { fx: r.z - (r.z - r.x) * .05, fy: 1 - (r.y + (r.w - r.y) * .07) }; };
-  return { worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), notesCorner, st, ready, render, setPointer, dispose, beatRate, ringRate, notes: () => screenOf('notes_spot'), stone: () => screenOf('stone'),
+  return { startBlood, bloodTime, worldScreen: (x, y, z) => toScreen(new THREE.Vector3(x, y, z)), notesCorner, st, ready, render, setPointer, dispose, beatRate, ringRate, notes: () => screenOf('notes_spot'), stone: () => screenOf('stone'),
     loadNotes: notesLoad, camera, renderer, scene, marks, cams: () => cams };
 }
