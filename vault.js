@@ -194,7 +194,7 @@ export function createVault(canvas, { onEvent } = {}) {
   };
   addEventListener('resize', resize); resize();
 
-  const view = { x: 0, y: 0 }, look = { x: 0, y: 0 }, focusAt = new THREE.Vector2(.5, .5), shake = { x: 0, y: 0 };
+  const aim = { x: 0, y: 0 }, view = { x: 0, y: 0 }, look = { x: 0, y: 0 }, focusAt = new THREE.Vector2(.5, .5), shake = { x: 0, y: 0 };
   let pointerActive = false, time = 0, held = 0, snapped = false;
   const toScreen = p => { const q = p.clone().project(camera); return { x: (q.x * .5 + .5) * W, y: (-q.y * .5 + .5) * H, z: q.z }; };
   const beatRate = () => 1 + 2.2 * Math.pow(st.dread, 1.3);              // the heartbeat's speed, times its rest rate
@@ -214,7 +214,13 @@ export function createVault(canvas, { onEvent } = {}) {
     camera.matrixWorld.compose(cams.pos, cams.q, new THREE.Vector3(1, 1, 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     const win = windowFor(), wj = cams.j, foc = wj.focus || [wj.width / 2, wj.height / 2];
     const lx = 1 - win.hx * (1 + SHIFT_ROOM), ly = 1 - win.hy * (1 + SHIFT_ROOM);
-    const rx = Math.max(-lx, Math.min(lx, foc[0] / wj.width * 2 - 1)), ry = Math.max(-ly, Math.min(ly, 1 - foc[1] / wj.height * 2));
+    // (the owner, on the iPhone: "in the cellar i cant see the skeleton to tap") a tall screen shows only the middle of the
+    // render: the window slides to what calls (his notes, then the stone), so it is always on screen; a wide one is unchanged
+    let ax = foc[0] / wj.width * 2 - 1, ay = 1 - foc[1] / wj.height * 2;
+    const callAt = st.cue === 1 ? marks.notes_spot : st.cue === 2 ? marks.stone : null;
+    if (callAt) { const q = callAt.clone().applyMatrix4(paintU.wideVP.value); ax = q.x; ay = q.y; }
+    aim.x += (ax - aim.x) * (1 - Math.exp(-dt * 1.5)); aim.y += (ay - aim.y) * (1 - Math.exp(-dt * 1.5));
+    const rx = Math.max(-lx, Math.min(lx, aim.x)), ry = Math.max(-ly, Math.min(ly, aim.y));
     const cx = rx + view.x * win.hx * SHIFT_ROOM + shake.x, cy = ry - view.y * win.hy * SHIFT_ROOM + shake.y;
     const T = new THREE.Matrix4().set(1 / win.hx, 0, 0, -cx / win.hx, 0, 1 / win.hy, 0, -cy / win.hy, 0, 0, 1, 0, 0, 0, 0, 1);
     camera.projectionMatrix.copy(T.multiply(P)); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); camera.near = n; camera.far = fa;
