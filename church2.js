@@ -206,7 +206,7 @@ export function createChurch(canvas, { onEvent } = {}) {
       const P = new THREE.Matrix4().fromArray(j.projectionMatrix), pos = new THREE.Vector3().fromArray(j.position), q = new THREE.Quaternion().fromArray(j.quaternion);
       const v = new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, 1, 1)).invert(); paintU[U + 'VP'].value.multiplyMatrices(P, v); paintU[U + 'Paint'].value = tx; paintU[U + 'Pos'].value.copy(pos);
       const c = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = false; c.matrixWorld.compose(pos, q, new THREE.Vector3(1, 1, 1)); c.matrixWorldInverse.copy(v); c.projectionMatrix.copy(P); c.projectionMatrixInverse.copy(P).invert();
-      { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(RT); renderer.render(scene, c); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); }   // depth only: the room's own material reads this very depth (Safari drops the draw) };
+      { const _dm = new THREE.MeshBasicMaterial({ colorWrite: false }); scene.overrideMaterial = _dm; renderer.setRenderTarget(RT); renderer.render(scene, c); renderer.setRenderTarget(null); scene.overrideMaterial = null; _dm.dispose(); } };   // depth only: the room's own material reads this very depth (Safari drops the draw)
     if (gj && gp) lay(gj, gp, 'gap', gapRT);
     if (cj && cp) lay(cj, cp, 'cel', celRT);
     if (c2j && c2p) lay(c2j, c2p, 'cel2', cel2RT);
