@@ -106,7 +106,7 @@ export function createChurch(canvas, { onEvent } = {}) {
       vec4 layClose(sampler2D p, sampler2D d, mat4 vp) {
         vec4 c = vp * vec4(vR, 1.0); if (c.w <= 0.0) return vec4(0.0); vec3 n = c.xyz / c.w; vec2 uv = n.xy * .5 + .5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
-        vec2 e = min(uv, 1.0 - uv); float k = smoothstep(0.0, .14, min(e.x, e.y)); float seen = step(n.z * .5 + .5, texture2D(d, uv).r + .0005);
+        vec2 e = min(uv, 1.0 - uv); float k = smoothstep(0.0, .14, min(e.x, e.y)); float zz = n.z * .5 + .5, seen = step(zz, texture2D(d, uv).r + .0005 + 3.0 * fwidth(zz));
         // what its camera didn't see (behind the open sash, past an edge, as the view moves): a soft blur of the same
         // render there, never the wide painting's own version of the thing showing through as a ghost
         vec3 lc = texture2D(p, uv).rgb;
@@ -118,7 +118,7 @@ export function createChurch(canvas, { onEvent } = {}) {
         // how many screen pixels each of the painting's pixels covers here (alpha, eighths), so the lens keeps it soft
         float mag = distance(vR, widePos) / max(distance(vW, cameraPosition), 1e-4) * magK;
         float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0) * step(0.0, c.w);
-        float seen = inside * step(z, texture2D(wideDepth, uv).r + .00015);
+        float seen = inside * step(z, texture2D(wideDepth, uv).r + .00015 + 3.0 * fwidth(z));   // (the owner: "its like broken up") the bias grows with the surface's slope on screen, else close in the test flickers row by row into dark stripes
         vec3 near = vec3(.05, .035, .03);
         if (inside > .5) { near = vec3(0.0); for (int i = 0; i < 8; i++) { float an = float(i) * .785398; near += texture2D(paint, clamp(uv + vec2(cos(an), sin(an) * 1.78) * .01, .001, .999)).rgb; } near *= .1; }
         vec3 col = mix(near, texture2D(paint, uv).rgb, seen);
@@ -367,7 +367,7 @@ export function createChurch(canvas, { onEvent } = {}) {
         blur = max(blur, smoothstep(1.7, 3.2, mag) * .85);       // where the painting is magnified past about twice
         blur *= amount;
         vec2 px = 1.0 / res * blur * blurPx;
-        float turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+        float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853;   // interleaved gradient noise: the taps turn smoothly from pixel to pixel, no salt grain in the soft
         vec3 col = blur < .02 ? texture2D(tColor, vUv).rgb : lensGather(tColor, tDepth, vUv, min(1.0, blur), px, fz, dofNow, turn);
         // the dash: everything deep in the blur and smeared along the rush, the blades streaking past
         if (dash > 0.0) { vec3 acc = vec3(0.0); for (int i = 0; i < 20; i++) { float f = float(i) / 19.0 - .5; vec2 o = streak * f + px * 1.8 * vec2(cos(turn + f * 9.0), sin(turn + f * 9.0));
