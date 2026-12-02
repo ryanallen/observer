@@ -635,7 +635,7 @@ export function createBay(canvas) {
     }),
   ]));
   // (a little further into the lamp's pool than at first, still to the box's right, buried to the shoulders)
-  const STATUE_S = 1.6, STATUE_SINK = 1.75, STATUE_AT = new THREE.Vector3(-.45, 0, -.5), STATUE_YAW = 3.85,   // (the owner: "turn the statue so the face is looking at us") its hood open toward the camera
+  const STATUE_S = 1.6, STATUE_SINK = 1.75, STATUE_AT = new THREE.Vector3(-.45, 0, -.5), STATUE_YAW = 3.85 - 160 * Math.PI / 180,   // (the owner: "turn the statue so the face is looking at us"; then "turn this fucking statute 160 degrees to the right")
   STATUE_RIM = .35;
   let statue = null;
   let buoy = null, box = null, gemMat = null, gemLight = null, buoyRock = 0, buoyRockT = 0;
