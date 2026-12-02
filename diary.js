@@ -112,7 +112,7 @@ export function createDiary(canvas, { bookImg, pages, doodles = [] } = {}) {
     view.x += (look.x - view.x) * ez; view.y += (look.y - view.y) * ez;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     const iw = bookImg ? bookImg.width : 1600, ih = bookImg ? bookImg.height : 900;
-    const k = Math.max(W / iw, H / ih) * 1.05, ox = W / 2 - view.x * W * .02 - iw * k / 2, oy = H / 2 - view.y * H * .02 - ih * k / 2;
+    const k = Math.max(W / iw, H / ih) * 1.05, ox = W / 2 - view.x * W * .02 - panAt(iw * k, W), oy = H / 2 - view.y * H * .02 - ih * k / 2;
     const S = f => [ox + f[0] * iw * k, oy + f[1] * ih * k];
     if (bookImg) g.drawImage(bookImg, ox, oy, iw * k, ih * k);
     else { g.fillStyle = '#d9cbb0'; for (const q of P) { g.beginPath(); q.forEach((f, i) => { const s = S(f); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); g.fill(); } }
@@ -130,10 +130,17 @@ export function createDiary(canvas, { bookImg, pages, doodles = [] } = {}) {
   // the right page's bottom-right corner, a little in from the edge (fractions of the screen)
   const corner = () => {
     const W = canvas.width, H = canvas.height, iw = bookImg ? bookImg.width : 1600, ih = bookImg ? bookImg.height : 900;
-    const k = Math.max(W / iw, H / ih) * 1.05, ox = W / 2 - view.x * W * .02 - iw * k / 2, oy = H / 2 - view.y * H * .02 - ih * k / 2;
+    const k = Math.max(W / iw, H / ih) * 1.05, ox = W / 2 - view.x * W * .02 - panAt(iw * k, W), oy = H / 2 - view.y * H * .02 - ih * k / 2;
     const q = P[1], c = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
     const f = [q[2][0] + (c[0] - q[2][0]) * .14, q[2][1] + (c[1] - q[2][1]) * .12];
     return { fx: Math.max(.03, Math.min(.97, (ox + f[0] * iw * k) / W)), fy: Math.max(.03, Math.min(.97, (oy + f[1] * ih * k) / H)) };
   };
-  return { st, render, setPointer, dispose, corner };
+  // (the owner: "blakes book on mobile is brokein i cant read both pages and i cant pan") a finger drags it across, as
+  // every scene pans on a phone
+  // where the picture's middle goes: on a screen narrower than the book the pan runs from its left page's edge to its
+  // right page's, never off it onto the desk
+  const panAt = (iwk, W) => { const xs = P.flat().map(f => f[0] * iwk), bl = Math.min(...xs) - W * .03, br = Math.max(...xs) + W * .03;
+    return br - bl > W ? bl + W / 2 + (panX + 1) / 2 * (br - bl - W) : iwk / 2; };
+  let panX = 0; const setPan = x => { panX = Math.max(-1, Math.min(1, x)); };
+  return { st, render, setPointer, dispose, corner, setPan };
 }

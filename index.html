@@ -182,16 +182,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     lab: 'lab', open: 'lab', machine: 'lab', dive: 'lab', church: 'lab', study: 'lab', glasses: 'lab', churchrest: 'lab', cellar: 'lab', cellarroom: 'lab', vestry: 'lab', cipher: 'lab', vault: 'lab', haunter: 'lab', stone: 'lab', study2: 'lab', diary: 'lab', glasses2: 'lab', lab2: 'lab', end: 'lab', home: 'lab', unravel: 'lab' };
   let ff = !!SCENE_OF[AT] && !['bay', 'lab'].includes(AT);   // running ahead to the beat
   const mark = name => { if (ff && name === AT) { ff = false; setTimeout(() => resumeBed(), 0); } };
-  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b189')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
+  const loadBay = () => bayLoad || (bayLoad = import('./bay.js?v=' + (q0.get('v') || 'b190')).then(m => { bay = m.createBay($('bay')); window.observerBay = bay; bay.ready.then(() => setTimeout(() => bay.warm(quiet), 400)); return bay; }).catch(e => { console.warn('bay', e); return null; }));
   // ---- the lab: loaded while the ink closes over the bay, shown as it draws back ----
   let lab = null, labLoad = null;
   // the 3D room (lab3d.js) on its paintings, laid on the room from their cameras (?proj=0 turns them off): the room remade
   // from scratch (models/web/room2), or the earlier paintings with ?room=old; ?room= names its model while it is made
-  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b189')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b189', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
+  const loadLab = () => labLoad || (labLoad = import('./lab3d.js?v=' + (q0.get('v') || 'b190')).then(m => { lab = m.createLab($('lab'), { forceMask: q0.has('mask'), assetKey: q0.get('v') || 'b190', room: (q0.get('room') !== 'old' && q0.get('room')) || 'models/web/lab_room.glb', view: q0.get('view'), noBoxMerge: q0.has('nobm') }); window.observerLab = lab; if (q0.get('proj') !== '0') lab.loadProjection(q0.get('room') === 'old' ? 'models/web/proj/' : 'models/web/room2/'); return lab.ready.then(() => lab); }).catch(e => { console.warn('lab', e); return null; }));
   // ---- Blake's study (study2.js): loaded while the church comes up in the stone, shown as the view comes out of the
   // field glasses ----
   let study = null, studyLoad = null;
-  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b189')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
+  const loadStudy = () => studyLoad || (studyLoad = import('./study2.js?v=' + (q0.get('v') || 'b190')).then(m => { study = m.createStudy($('study'), { onEvent: e => { if (e === 'chime') chime(); } }); window.observerStudy = study; return study.ready.then(() => study); }).catch(e => { console.warn('study', e); return null; }));
   const P = { x: 0, y: 0 };   // the point on screen this frame
   // the bay's shaders are made ready while the opening is quiet: between pings, with no line, eye or pan moving; once the
   // bay is showing, at once
@@ -1220,6 +1220,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     // (what calls next must be unmistakable at a glance) inside the church and in the vault, what is to be observed sends
     // out the point's own ping on each heartbeat: a bright core, brightening as the ping leaves, and a ring widening and
     // fading, sized to the thing; the stone's is red
+    // (the owner: 'on mobile ... can you have the view slowly center to the pulse if scrolled away') on a touch screen, a
+    // moment after the finger lets go, the view drifts slowly until what calls is in the middle again
+    if (cueOn && panTouched && !panFrom && !fingerHold && !bookCue && performance.now() - panLetGo > 1200) {   // (not over an open book: it is being read)
+      const off = (cx - W / 2) / W;
+      if (Math.abs(off) > .06) { const np = Math.max(-1, Math.min(1, panX + Math.sign(off) * Math.min(.5, Math.abs(off)) * Math.min(dt, .05) * .9)); if (np !== panX) { panX = np; setPanAll(); } }
+    }
     if (cueOn && !(S.dreadOn && S.ring > 0)) {   // the stone's goes quiet once the dread's hold has begun
       const ph = (beatT % 3.33) / 3.33, kick = Math.exp(-ph * 14), sz = Math.max(26, S.nearR || 44);
       const rgb = cueOn === 2 ? '255,70,40' : '255,246,228', core = cueOn === 2 ? '255,190,170' : '255,252,244';
@@ -1295,18 +1301,25 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   let tapRest = 0;
   // (the owner: "i wish the phone could move the camera around to see more", "let the camera drag") a finger dragging
   // sideways pans the scene showing across its whole width; it stays where it is let go
-  var panX = 0, panFrom = null;
-  const setPanAll = () => { for (const sc of [lab, vault, study, church2, churchin]) if (sc && sc.setPan) sc.setPan(panX); };
-  addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') panFrom = { x: e.clientX, p: panX }; });
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || !panFrom) return; panX = Math.max(-1, Math.min(1, panFrom.p - (e.clientX - panFrom.x) / W * 2.2)); setPanAll(); });
-  addEventListener('pointerup', () => { panFrom = null; }); addEventListener('pointercancel', () => { panFrom = null; });
+  const COARSE = matchMedia('(pointer: coarse)').matches;   // a phone or tablet
+  var panBook = null;   // an open book that pans (Blake's diary)
+  window.__panBook = () => !!panBook;
+  var panX = 0, panFrom = null, panTouched = COARSE, panLetGo = 0, fingerHold = false;
+  const setPanAll = () => { for (const sc of [lab, vault, study, church2, churchin, panBook]) if (sc && sc.setPan) sc.setPan(panX); };
+  addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { panFrom = { x: e.clientX, p: panX }; panTouched = true; } });
+  addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' && fingerHold) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; return; } if (e.pointerType === 'mouse' || !panFrom) return; panX = Math.max(-1, Math.min(1, panFrom.p - (e.clientX - panFrom.x) / W * 1.4)); setPanAll(); });   // (the owner: 'the faster panning is nice its just too fast rn') a little ahead of the finger, no more
+  addEventListener('pointerup', () => { if (fingerHold) { fingerHold = false; mouse.on = false; } if (panFrom) panLetGo = performance.now(); panFrom = null; }); addEventListener('pointercancel', () => { if (fingerHold) { fingerHold = false; mouse.on = false; } if (panFrom) panLetGo = performance.now(); panFrom = null; });
   addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || e.target.id === 'skip' || e.target.id === 'begin' || (e.target.closest && e.target.closest('#sound'))) return;
     // (the owner, on the iPhone: the things that answer the pointer resting on them) a tap is a short rest there: the pointer
     // goes to the tap for a moment, so the candle, the statue's face, the chairs, Blake, the houses, the laptop, the shelf
     // and the books answer a tap as they answer a mouse
     window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: e.clientX, clientY: e.clientY, bubbles: true }));
-    clearTimeout(tapRest); tapRest = setTimeout(() => { mouse.on = false; }, 900);
+    clearTimeout(tapRest);
+    // (the owner: "on the phone ... make it so i have to hold it like how i have to hover for a long time") the stone in
+    // the box is held: the finger kept down on it fills the ring as the pointer resting does, lifting it lets the ring drain
+    if (S.dreadOn) { fingerHold = true; mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; return; }
+    tapRest = setTimeout(() => { mouse.on = false; }, 900);
     if (Math.hypot(e.clientX - P.x, e.clientY - P.y) <= TAP) finish();
   });
   addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'Enter') && canHold) { e.preventDefault(); finish(); } });
@@ -1647,7 +1660,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // ---- the church on Federal Hill (church2.js): a diorama whose pieces wake under the pointer; the gap in the fence
   // calls, then the open cellar window; through them, in and down into the dark ----
   let church2 = null, church2Load = null;
-  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b189')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
+  const loadChurch2 = () => church2Load || (church2Load = import('./church2.js?v=' + (q0.get('v') || 'b190')).then(m => { church2 = m.createChurch($('church2'), { onEvent: e => { if (e === 'caw') caw(); if (e === 'bang') bang(); if (['rocket', 'burst', 'pop', 'poof'].includes(e)) houseSound(e); } }); window.observerChurch2 = church2; return church2.ready.then(() => church2); }).catch(e => { console.warn('church2', e); return null; }));
   async function churchScene() {
     mark('churchrest');
     await wait(7000);
@@ -1672,7 +1685,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   // calls on the beat; taken, its pages crack the cipher by magic (cipher.js, console 12); shut, the hidden door in the
   // shelf swings in; through it, down to the vault (the skeleton, the statues, the stone in its box); the lid snaps
   // shut, the dark; the lightning shows the Haunter; then out of this reality through the stone to Ruth's lab ----
-  const KEY = () => q0.get('v') || 'b189';
+  const KEY = () => q0.get('v') || 'b190';
   const observe = async () => {
     let seen = false;
     (async () => { await wait(HINT_FIRST); while (!seen) { tip('observe', howToNow(), 4500); await wait(HINT_EVERY); } })();
@@ -2080,7 +2093,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     v.st.cue = 2;
     tweenOn(v.st, 'red', 1, 2500);
     S.holdS = 6; S.dreadOn = true;
+    if (COARSE) S.nearR = Math.max(70, Math.min(W, H) * .15);   // (the owner: "on the phone can you put a bigger circle around the stone in the box")
     await observe();
+    S.nearR = 0;
     S.dreadOn = false; S.holdS = 0; S.holdRate = 0; v.st.cue = 0;
     await tweenOn(v.st, 'seal', 1, 1300, k => k);
     S.beatRate = 1;
@@ -2168,6 +2183,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       const pr = Math.min(2, devicePixelRatio || 1);
       deadDiary = { cv: document.createElement('canvas') }; deadDiary.cv.width = Math.round(W * pr); deadDiary.cv.height = Math.round(H * pr);
       deadDiary.d = dm.createDiary(deadDiary.cv, { bookImg, pages: bj && bj.pages, doodles: rest });
+      panBook = deadDiary.d; if (COARSE) panX = -1; setPanAll();   // on a phone it opens on the left page
       play('bookOpen');
       S.diary = 0; await tweenOn(S, 'diary', 1, 900, k => k);
       const stopD = scratchWhile(() => deadDiary && deadDiary.d.st.t > .01 && deadDiary.d.st.t < .95);
@@ -2176,7 +2192,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       await closeBook(deadDiary.d);
       play('bookShut');
       await tweenOn(S, 'diary', 0, 900, k => k);
-      deadDiary.d.dispose(); deadDiary = null;
+      deadDiary.d.dispose(); deadDiary = null; panBook = null;
     }
     // the field glasses throb again; resting on them goes back in, through the eyepiece
     mark('glasses2');

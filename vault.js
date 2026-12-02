@@ -201,7 +201,7 @@ export function createVault(canvas, { onEvent } = {}) {
   const aim = { x: 0, y: 0 }, view = { x: 0, y: 0 }, look = { x: 0, y: 0 }, focusAt = new THREE.Vector2(.5, .5), shake = { x: 0, y: 0 };
   let pointerActive = false, time = 0, held = 0, snapped = false;
   const toScreen = p => { const q = p.clone().project(camera); return { x: (q.x * .5 + .5) * W, y: (-q.y * .5 + .5) * H, z: q.z }; };
-  const beatRate = () => 1 + 2.2 * Math.pow(st.dread, 1.3);              // the heartbeat's speed, times its rest rate
+  const beatRate = () => 1 + 3.6 * Math.pow(st.dread, .7);   // the heartbeat's speed, times its rest rate (the owner: "have it get faster earlier and end faster")
   const ringRate = () => 1 / (1 + 1.8 * st.dread);                       // the hold ring's fill speed, times its usual
 
   const render = dt => {
